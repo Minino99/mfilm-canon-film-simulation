@@ -152,7 +152,8 @@ static void home_bake()
     ui_to_bg(1);
     ui_status_bar(T("HOME"));
     struct hint h[] = { { "^v", T("Select") }, { "SET", T("Open") }, { FOS_KEY_INFO, T("Settings") }, { "PLAY", T("Prints") }, { "MENU", T("Camera") } };
-    ui_hints(h, 5);
+    if (ui_instant()) h[3] = h[4];
+    ui_hints(h, ui_instant() ? 4 : 5);
     film_card();
     ui_to_bg(0);
 }
@@ -201,7 +202,8 @@ void home_key(int k)
             ui_leave();
             break;
         case FK_PLAY:
-            ui_go(SCR_PRINTS, 0, GO_FADE);
+            if (ui_instant()) ui_leave();
+            else ui_go(SCR_PRINTS, 0, GO_FADE);
             break;
     }
     home_list = 1;
@@ -390,7 +392,7 @@ static const struct item settings_items[] =
     { N_("Exposure simulation"), IT_TOGGLE, FS_EXPSIM, 0, 0, N_("On: LiveView shows the exposure you'll get. Off: bright, to focus a manual lens.") },
     { N_("Print size"), IT_CHOICE, FS_SIZE, size_choices, FOS_SIZES, N_("How big the darkroom develops. Bigger prints zoom in further and take longer.") },
     { N_("Date stamp"), IT_TOGGLE, FS_STAMP, 0, 0, N_("The day it was shot in the corner of each print, like a compact's data back.") },
-    { N_("Film mode"), IT_CHOICE, FS_MODE, mode_choices, FOS_MODE_COUNT, N_("Basic: a finished roll goes straight to the darkroom. Realistic: rewind it first.") },
+    { N_("Film mode"), IT_CHOICE, FS_MODE, mode_choices, FOS_MODE_COUNT, FOS_MODE_COUNT == 3 ? "Basic or Realistic rolls. Instant saves a film JPEG for each full RAW." : N_("Basic: a finished roll goes straight to the darkroom. Realistic: rewind it first.") },
     { N_("Film ISO"), IT_CHOICE, FS_ISO_LOCK, iso_choices, 2, N_("Locked: the ISO stays at the film's while a roll is in. Free: turn it as you like.") },
     { N_("Flash"), IT_TOGGLE, FS_FLASH, 0, 0, N_("On: a flash that is raised, or on the hot shoe, fires. Off: it never does.") },
     { N_("Manual lens"), IT_PAGE, PAGE_LENS, 0, 0, N_("The aperture of an adapted lens, which the camera can't read.") },
@@ -687,6 +689,12 @@ void page_key(int k)
     }
     if (page_sel < page_top) page_top = page_sel;
     if (page_sel >= page_top + P_ROWS) page_top = page_sel - P_ROWS + 1;
+    if (it->setting == FS_MODE && (k == FK_SET || k == FK_LEFT || k == FK_RIGHT))
+    {
+        fos_port_roll(&ui_roll);
+        page_bake();
+        dirty = D_ALL;
+    }
     if (lang_changed)
     {
         /* the texts baked into the page are in the old language: all of it again */

@@ -1,9 +1,32 @@
 # M-Film per Canon EOS 7D originale · firmware 2.0.3
 
-**Build sperimentale, mai verificata sul corpo macchina.** Esclude la 7D Mark II.
+**Build Instant sperimentale per la 7D originale.** La versione precedente si è avviata
+su una 7D. Instant è stata provata nel simulatore e va ancora verificata sul corpo macchina.
+La 7D Mark II è esclusa.
 La compilazione ARM e la prova del caricatore in QEMU non verificano l'avvio,
 la memoria disponibile, la comunicazione fra i due DIGIC o la scrittura sulla CF.
 Sono possibili blocchi, perdita di dati o danni alla fotocamera.
+
+## Instant
+
+Con la 7D in modalità foto, scegli RAW a piena risoluzione o RAW + JPEG e disattiva
+la revisione immagini Canon. Apri Home con il cestino, premi INFO e seleziona
+**Film mode**. SET passa da Basic a Realistic, poi Instant e di nuovo Basic.
+In **Print size** scegli Small per la prima prova. MENU torna a Home.
+Apri **Choose preset**, scegli la pellicola con le ghiere e premi SET.
+
+Scatta e rilascia il pulsante. Quando la fotocamera è libera, M-Film sviluppa il
+CR2 e mostra il risultato per circa due secondi. PLAY dalla schermata di scatto
+richiama l'ultima anteprima. I JPEG sono in DCIM/INSTANT/100 (il numero segue
+la cartella Canon). F00_0001.JPG corrisponde allo scatto 0001. Se il nome è già
+presente il prefisso diventa F01, F02 e così via. I file Canon restano separati.
+
+Non c'è un limite di pose. Lo sviluppo richiede tempo e usa la dimensione di stampa
+scelta, ridotta se manca memoria. A metà pressione l'elaborazione si interrompe e
+può ripartire quando rilasci. Attendi il risultato prima di spegnere. La coda di
+12 scatti è in RAM e si perde allo spegnimento. Le foto oltre la capacità della
+coda rimangono sulla scheda in formato Canon. Evita la raffica per la prima prova.
+Per riprendere il rullino sospeso torna a Basic o Realistic.
 
 ## Prima della prova
 

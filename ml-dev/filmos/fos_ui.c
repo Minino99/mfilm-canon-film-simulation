@@ -242,13 +242,15 @@ void ui_status_bar(const char *title)
     if (ui_roll.loaded)
     {
         int left = ui_roll.exposures - ui_roll.shot;
-        if (left > 0)
+        if (ui_instant())
+            snprintf(buf, sizeof(buf), "%s  INSTANT", fos_films[ui_roll.film].name);
+        else if (left > 0)
             snprintf(buf, sizeof(buf), "%s  %d/%d", fos_films[ui_roll.film].name, ui_roll.shot, ui_roll.exposures);
         else
             snprintf(buf, sizeof(buf), T("%s  END OF ROLL"), fos_films[ui_roll.film].name);
         int w = fos_text_w(&fos_font_xs, buf, 16);
         fos_rrect(cv, rx - w - 24, 9, w + 24, 20, 10, C_PANEL, OPAQUE);
-        fos_disc(cv, (rx - w - 14) * 256, 19 * 256, 3 * 256, left > 0 ? C_ACCENT : C_RED, OPAQUE);
+        fos_disc(cv, (rx - w - 14) * 256, 19 * 256, 3 * 256, (ui_instant() || left > 0) ? C_ACCENT : C_RED, OPAQUE);
         fos_text(cv, &fos_font_xs, rx - w - 6, y - 1, buf, C_TEXT2, OPAQUE, 16);
     }
 }

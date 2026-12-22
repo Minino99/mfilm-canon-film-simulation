@@ -246,7 +246,16 @@ int  fos_port_dev_cap() { return 12; }
 void *fos_port_alloc(int size) { return malloc(size); }
 void fos_port_free(void *p) { free(p); }
 
-void fos_port_roll(struct fos_roll *r) { *r = roll; }
+void fos_port_roll(struct fos_roll *r)
+{
+    *r = roll;
+    if (ui_instant())
+    {
+        memset(r, 0, sizeof(*r));
+        r->loaded = 1;
+        r->film = settings[FS_FILM];
+    }
+}
 int  fos_port_get(int s)
 {
     /* the screen orientation is only on swivel screens: not on the EOS M, unless FOS_SWIVEL=1 */
@@ -270,6 +279,9 @@ int  fos_port_get(int s)
 void fos_port_set(int s, int v)
 {
     if (s >= 0 && s < FS_COUNT) settings[s] = v;
+#ifdef FOS_INSTANT
+    if (s == FS_MODE) fprintf(stderr, "mode=%d roll=%d/%d\n", v, roll.shot, roll.exposures);
+#endif
     /* the starred films are written as a pair, the second last: cardtest reads them here */
     if (s == FS_FAV2) fprintf(stderr, "[%6d ms] favorites 0x%x 0x%x\n", now_ms, settings[FS_FAV], settings[FS_FAV2]);
     /* the manual lens' aperture and widest stop, as index into fos_fstops: cardtest reads them here (#269) */

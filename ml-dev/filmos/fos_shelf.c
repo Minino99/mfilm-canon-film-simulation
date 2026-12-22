@@ -1176,7 +1176,7 @@ static void chips_layout()
         int lw = fos_text_w(&fos_font_xs, T(chip_labels[i]), 24);
         int vw = fos_text_w(&fos_font_mdb, chip_widest[i], 0);
         chip_w[i] = lw + vw + 32;
-        total += chip_w[i] + (i ? 10 : 0);
+        if (!ui_instant() || i < 2) total += chip_w[i] + (i ? 10 : 0);
     }
     int x = 360 - total / 2;
     for (int i = 0; i < 3; i++)

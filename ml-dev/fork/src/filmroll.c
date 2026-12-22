@@ -648,7 +648,7 @@ static void instant_capture(int folder, int file)
     j->stamp = fos_port_get(FS_STAMP);
     format_now(j->when, sizeof(j->when));
     fos_format_fstop(j->aperture, sizeof(j->aperture), current_fstop());
-    snprintf(j->raw, sizeof(j->raw), "%sDCIM/%03d%s/%.4s%04d.CR2",
+    snprintf(j->raw, sizeof(j->raw), "%sDCIM/%03d%s/%s%04d.CR2",
         fos_port_card(), folder, get_dcim_dir_suffix(), get_file_prefix(), file);
     job_count++;
     instant_due = (unsigned)get_ms_clock() + 1200;
@@ -1898,7 +1898,7 @@ void fos_port_action(int action, int a, int b)
             screen_dim(a);
             break;
         case FA_REAPPLY:
-            if (roll_loaded) ui_after |= AFTER_APPLY;
+            if (INSTANT_ACTIVE || roll_loaded) ui_after |= AFTER_APPLY;
             break;
         case FA_CANON_MENU:
             ui_after |= AFTER_CANON_MENU;
