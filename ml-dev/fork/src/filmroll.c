@@ -198,7 +198,7 @@ static int shooting_screen()
 /* Cameras with a dial on top and another on the back: on the film shelf the
  * top one changes shelves and the back one goes along the films (#17). The
  * others have one, which goes along the films. */
-#if defined(CONFIG_50D) || defined(CONFIG_60D) || defined(CONFIG_70D) || defined(CONFIG_5D2) || defined(CONFIG_5D3) || defined(CONFIG_6D)
+#if defined(CONFIG_7D) || defined(CONFIG_50D) || defined(CONFIG_60D) || defined(CONFIG_70D) || defined(CONFIG_5D2) || defined(CONFIG_5D3) || defined(CONFIG_6D)
 #define FOS_TWO_DIALS 1
 #else
 #define FOS_TWO_DIALS 0

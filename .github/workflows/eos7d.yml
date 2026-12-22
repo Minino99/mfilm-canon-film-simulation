@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.11"
       - name: Prepare ARM toolchain and Magic Lantern
@@ -32,6 +32,28 @@ jobs:
           cd ml-dev/out/fork-7D.203
           test -s autoexec.bin
           test -s ML/modules/filmos.mo
-          test ! -e ML-SETUP.FIR
+          test -s ML/modules/7D_203.sym
+          test -f ML/SETTINGS/filmos.en
+          test -s ML/data/FOSFILMS.BIN
+          test -s ML/DARKROOM/LOOK00.LUT
+          test -z "$(find . -iname '*.fir' -print -quit)"
+      - name: Package experimental card files
+        run: |
+          d=ml-dev/out/fork-7D.203
+          cp EOS7D.md "$d/M-FILM-README.txt"
+          cp LICENSE "$d/LICENSE.txt"
+          cp THIRD_PARTY.md "$d/THIRD_PARTY.txt"
+          cp ml-dev/films/spektra/SPEKTRAFILM_LICENSE.txt "$d/"
+          cp ml-dev/films/spektra/CHANGELOG.txt "$d/SPEKTRAFILM_CHANGELOG.txt"
+          echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > "$d/SOURCE.txt"
+          z=$(python ml-dev/tools/zipname.py camera 7D.203)
+          (cd "$d" && zip -qr "$GITHUB_WORKSPACE/$z" .)
+          unzip -tq "$z"
+          sha256sum "$z" > "$z.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: EOS7D-203-experimental
+          path: mfilm-7d-203-*_BETA.zip*
+          if-no-files-found: error
       - if: failure()
         run: tail -100 "$HOME/ml/build_fork_7D.203.log" || true

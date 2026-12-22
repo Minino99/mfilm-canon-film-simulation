@@ -1,0 +1,38 @@
+# M-Film per Canon EOS 7D originale · firmware 2.0.3
+
+**Build sperimentale, mai verificata sul corpo macchina.** Esclude la 7D Mark II.
+La compilazione ARM e la prova del caricatore in QEMU non verificano l'avvio,
+la memoria disponibile, la comunicazione fra i due DIGIC o la scrittura sulla CF.
+Sono possibili blocchi, perdita di dati o danni alla fotocamera.
+
+## Prima della prova
+
+- Controlla modello e versione del firmware nel menu Canon. Se non corrispondono, fermati.
+- Questa build presuppone che la 7D avvii già Magic Lantern da CompactFlash.
+  Non contiene un installer FIR. Non usare la voce di aggiornamento firmware.
+- Conserva intatta la CF funzionante e fai una copia dei dati. Usa soltanto una seconda
+  CF avviabile già verificata con Magic Lantern, senza foto da conservare.
+- A fotocamera spenta, prepara la seconda CF sul computer. Salva altrove la precedente
+  cartella ML e autoexec.bin. Nella radice della CF metti autoexec.bin e la cartella
+  ML dello ZIP insieme, senza mescolare moduli o impostazioni di altre versioni.
+
+## Cosa verificare
+
+1. Con batteria carica, controlla avvio, accesso al menu e spegnimento regolare.
+   Se l'avvio fallisce, interrompi la prova. A fotocamera spenta torna alla CF originale.
+2. In modalità foto verifica MENU, INFO, PLAY, SET, joystick e i colori a schermo.
+   Sullo scaffale la ghiera superiore cambia ripiano e quella posteriore cambia pellicola.
+3. Prova uno scatto RAW a piena risoluzione. Verifica il contatore, poi controlla sul
+   computer che il CR2 si apra e salvalo prima di provare lo sviluppo in macchina.
+4. Annota versione, passaggi, stato del LED, ultimo messaggio visibile e file prodotti.
+   Non usare questa build per scatti importanti.
+
+## Sorgenti e compilazione
+
+Ramo https://github.com/Minino99/mfilm-canon-film-simulation/tree/codex/eos-7d
+Base Magic Lantern ed3e7c0dfacfdeaf3349dee73edf9e3621217462.
+Su Ubuntu segui .github/workflows/eos7d.yml ed esegui
+`bash ml-dev/build_fork.sh 7D.203`. I file si trovano in ml-dev/out/fork-7D.203/.
+La patch usa boot-d45-ch e i parametri della piattaforma 7D.203, legge la memoria
+libera con MALLOC_FREE_MEMORY e omette gli invii della correzione vignettatura
+al processore master quando la funzione è disabilitata.

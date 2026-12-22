@@ -53,6 +53,37 @@ index 01a525b..42a35ec 100644
 -		$(TOP_DIR)/../dumper/7D000203.FIR \
 -		$(UPDATE_NAME_FIR)
  .DEFAULT_GOAL := $(BUILD_DIR)/cam_complete
+diff --git a/src/lv-img-engio.c b/src/lv-img-engio.c
+index d453188..f4530c1 100644
+--- a/src/lv-img-engio.c
++++ b/src/lv-img-engio.c
+@@ -529,7 +529,7 @@ static void vignetting_correction_set_coeffs(int a, int b, int c)
+         vignetting_data_prep[index] = data;
+     }
+     
+-#if defined(CONFIG_7D)
++#if defined(CONFIG_7D) && defined(FEATURE_VIGNETTING_CORRECTION)
+     /* send vignetting data to master */
+     ml_rpc_send_vignetting(vignetting_data_prep, vignetting_correction_enable ? sizeof(vignetting_data_prep) : 0);
+ #endif
+@@ -590,7 +590,7 @@ static void vignetting_correction_toggle(void* priv, int delta)
+     uint32_t *state = (uint32_t *)priv;
+     
+     *state = !*state;
+-#if defined(CONFIG_7D)
++#if defined(CONFIG_7D) && defined(FEATURE_VIGNETTING_CORRECTION)
+     ml_rpc_send_vignetting(vignetting_data_prep, *state ? sizeof(vignetting_data_prep) : 0);
+ #endif
+ }
+@@ -601,7 +601,7 @@ static void vignetting_coeff_toggle(void* priv, int delta)
+ 
+     vignetting_correction_set_coeffs(vignetting_correction_a, vignetting_correction_b, vignetting_correction_c);
+ 
+-#if defined(CONFIG_7D)
++#if defined(CONFIG_7D) && defined(FEATURE_VIGNETTING_CORRECTION)
+     if (vignetting_correction_enable)
+         ml_rpc_send_vignetting(vignetting_data_prep, sizeof(vignetting_data_prep));
+ #endif
 diff --git a/src/mem.c b/src/mem.c
 index 223527c..c01f39e 100644
 --- a/src/mem.c

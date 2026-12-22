@@ -101,7 +101,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [EOSM.202, 5D2.212, 5D3.113, 5D3.123, 6D.116, 50D.109, 60D.111, 70D.112, 100D.101, 500D.111, 550D.109, 600D.102, 650D.104, 700D.115, 1100D.105, 1200D.102, 1300D.110, EOSM2.103]  # from ml-dev/cameras.txt
+        platform: [EOSM.202, 5D2.212, 5D3.113, 5D3.123, 6D.116, 7D.203, 50D.109, 60D.111, 70D.112, 100D.101, 500D.111, 550D.109, 600D.102, 650D.104, 700D.115, 1100D.105, 1200D.102, 1300D.110, EOSM2.103]  # from ml-dev/cameras.txt
     runs-on: ubuntu-24.04
     name: camera ${{ matrix.platform }}
     steps:
@@ -126,7 +126,11 @@ jobs:
         run: |
           p=${{ matrix.platform }}
           if [ "$p" = EOSM.202 ]; then d=ml-dev/out/fork-$p-core; else d=ml-dev/out/fork-$p; fi
-          cp ml-dev/CAMERA-README.txt "$d/M-FILM-README.txt"
+          if [ "$p" = 7D.203 ]; then
+            cp EOS7D.md "$d/M-FILM-README.txt"
+          else
+            cp ml-dev/CAMERA-README.txt "$d/M-FILM-README.txt"
+          fi
           # the licence and the notices travel with the binaries (GPL-2.0 section 1; the credit and the
           # CC BY-SA 4.0 notice of Pat David's tables, which 53 of the colour tables in ML/ are made from,
           # and Film-Luts' own MIT notice; spektrafilm's licence, unchanged, and what M-Film changed, for the 20
@@ -211,7 +215,11 @@ jobs:
         run: |
           p=${{ matrix.platform }}
           d=ml-dev/out/fork-$p${{ matrix.suffix }}
-          cp ml-dev/CAMERA-README.txt "$d/M-FILM-README.txt"
+          if [ "$p" = 7D.203 ]; then
+            cp EOS7D.md "$d/M-FILM-README.txt"
+          else
+            cp ml-dev/CAMERA-README.txt "$d/M-FILM-README.txt"
+          fi
           if [ "${{ matrix.suffix }}" = "-flashprobe" ]; then cp ml-dev/FLASH-PROBE.txt "$d/FLASH-PROBE.txt"; fi
           if [ "${{ matrix.suffix }}" = "-retract" ]; then cp ml-dev/RETRACT-PROBE.txt "$d/RETRACT-PROBE.txt"; fi
           # the licence and the notices travel with the binaries (GPL-2.0 section 1; the credit and the

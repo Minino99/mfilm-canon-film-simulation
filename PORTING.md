@@ -109,7 +109,7 @@ All the DIGIC 4 and 5 cameras build already, and testers have tried most of them
 tester*, or with one of the known problems there. The closest to the EOS M are the **100D, 650D and
 700D**: the same sensor, the same DIGIC 5. The 1300D (DIGIC 4+) is the newest: Magic Lantern added it in October 2026, and
 M-Film builds it from a camera patch. DIGIC 6 and later (80D, 200D, EOS R …) wait for Magic
-Lantern itself, and the 7D doesn't build in Magic Lantern's current source.
+Lantern itself. This fork builds the original [7D on 2.0.3](EOS7D.md) with a platform patch. Boot and operation on hardware remain unverified.
 
 ## How to go about a port
 
