@@ -424,7 +424,8 @@ int main(int argc, char **argv)
     fos_port_palette();
     hold_quality();
 #ifdef FOS_INSTANT
-    if (getenv("FOS_INSTANT_RAW"))
+    if (getenv("FOS_GALLERY")) fos_ui_run(FOS_OPEN_LAST);
+    else if (getenv("FOS_INSTANT_RAW"))
     {
         struct fos_instant_job *j = &fos_instant_job;
         snprintf(j->raw, sizeof(j->raw), "%s", getenv("FOS_INSTANT_RAW"));

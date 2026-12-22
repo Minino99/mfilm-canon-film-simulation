@@ -45,6 +45,9 @@ extern int ui_clobbered;
 /* rows that changed this frame (the loop presents them) */
 void ui_damage(int y0, int y1);
 void ui_damage_all();
+#ifdef FOS_INSTANT
+void ui_instant_present(void);
+#endif
 
 /* ---------------------------------------------------------------- animation */
 

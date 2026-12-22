@@ -15,15 +15,14 @@
 #include <string.h>
 
 #ifdef FOS_INSTANT
-/* One job per Canon file, independent of the roll logs. Only the disposable
- * last preview is reused. JPEGs go into a separate tree, never Canon's. */
+/* One JPEG and one indexed preview per Instant capture, independent of rolls. */
 struct fos_instant_job fos_instant_job;
 volatile int fos_instant_result;
 
 static void instant_status(const char *msg, int percent)
 {
     char line[96];
-    memset(cv->px, C_BG, FOS_W * FOS_H);
+    memset(cv->px, fos_ix(C_BG), FOS_W * FOS_H);
     fos_text_c(cv, &fos_font_sm, 360, 165, "INSTANT", C_ACCENT, OPAQUE, 48);
     fos_text_cfit(cv, &fos_font_lg, 360, 228, msg, C_TEXT, OPAQUE, 0, 680);
     if (percent >= 0)
@@ -33,7 +32,7 @@ static void instant_status(const char *msg, int percent)
         fos_rrect(cv, 160, 306, 400, 6, 3, C_PANEL_HI, OPAQUE);
         if (percent >= 2) fos_rrect(cv, 160, 306, 4 * percent, 6, 3, C_ACCENT, OPAQUE);
     }
-    fos_port_present(cv->px, FOS_W, 0, FOS_H);
+    ui_instant_present();
 }
 
 static void instant_wait(int ms)
@@ -46,18 +45,168 @@ static void instant_wait(int ms)
     }
 }
 
-static int instant_output(char *out, int len, const struct fos_instant_job *j)
+/* Compact, sortable IDs. Never keep a roll of full bitmaps in RAM.
+ * Directory entries may arrive in any order, especially on reused cards. */
+struct gallery_index
+{
+    uint32_t *ids;
+    int count, cap, folder, failed;
+    uint8_t folders[1000];
+};
+
+static int digits(const char *s, int n)
+{
+    int v = 0;
+    for (int i = 0; i < n; i++)
+    {
+        if (s[i] < '0' || s[i] > '9') return -1;
+        v = v * 10 + s[i] - '0';
+    }
+    return v;
+}
+
+static int gallery_folder(void *ctx, const char *name, int dir)
+{
+    struct gallery_index *g = ctx;
+    int f = dir && strlen(name) == 3 ? digits(name, 3) : -1;
+    if (f >= 0) g->folders[f] = 1;
+    return 1;
+}
+
+static int gallery_entry(void *ctx, const char *name, int dir)
+{
+    struct gallery_index *g = ctx;
+    if (dir || strlen(name) != 12 || name[0] != 'F' || name[3] != '_' ||
+        strcmp(name + 8, ".FOS") || fos_port_listed_size() != FOS_BMP_SIZE) return 1;
+    int file = digits(name + 4, 4), copy = digits(name + 1, 2);
+    if (file < 0 || copy < 0) return 1;
+    uint32_t id = (g->folder * 10000 + file) * 100 + copy;
+    if (g->count == g->cap)
+    {
+        int cap = g->cap ? g->cap * 2 : 128;
+        uint32_t *next = fos_port_alloc(cap * sizeof(*next));
+        if (!next) { g->failed = 1; return 0; }
+        if (g->ids)
+        {
+            memcpy(next, g->ids, g->count * sizeof(*next));
+            fos_port_free(g->ids);
+        }
+        g->ids = next;
+        g->cap = cap;
+    }
+    int lo = 0, hi = g->count;
+    while (lo < hi)
+    {
+        int mid = (lo + hi) / 2;
+        if (g->ids[mid] < id) lo = mid + 1;
+        else hi = mid;
+    }
+    if (lo < g->count)
+        memmove(g->ids + lo + 1, g->ids + lo, (g->count - lo) * sizeof(id));
+    g->ids[lo] = id;
+    g->count++;
+    return 1;
+}
+
+static void gallery_paths(uint32_t id, char *print, char *jpg)
+{
+    int folder = id / 1000000, file = id / 100 % 10000, copy = id % 100;
+    snprintf(print, 128, "%sML/INSTANT/%03d/F%02d_%04d.FOS", fos_port_card(), folder, copy, file);
+    snprintf(jpg, 128, "%sDCIM/INSTANT/%03d/F%02d_%04d.JPG", fos_port_card(), folder, copy, file);
+}
+
+static void instant_gallery(void)
+{
+    struct gallery_index g = {0};
+    char path[128], jpeg[128], label[80];
+    snprintf(path, sizeof(path), "%sML/INSTANT", fos_port_card());
+    fos_port_list(path, gallery_folder, &g);
+    for (int i = 0; i < 1000 && !g.failed && !fos_port_abort(); i++)
+    {
+        if (!g.folders[i]) continue;
+        g.folder = i;
+        snprintf(path, sizeof(path), "%sML/INSTANT/%03d", fos_port_card(), i);
+        fos_port_list(path, gallery_entry, &g);
+    }
+    int legacy = !g.count;
+    if (legacy)
+    {
+        snprintf(path, sizeof(path), "%sML/SETTINGS/LAST.FOS", fos_port_card());
+        if (fos_print_whole(path)) g.count = 1;
+    }
+    int pos = g.count - 1, dir = -1, info = 1;
+    while (g.count && !g.failed && !fos_port_abort())
+    {
+        struct fos_print photo;
+        if (!legacy) gallery_paths(g.ids[pos], path, jpeg);
+        if ((!legacy && fos_port_size(jpeg) <= 0) || !fos_print_load(path, &photo))
+        {
+            if (legacy) { g.count = 0; break; }
+            g.count--;
+            if (pos < g.count) memmove(g.ids + pos, g.ids + pos + 1, (g.count - pos) * sizeof(*g.ids));
+            if (dir < 0) pos--;
+            if (pos < 0) pos = g.count - 1;
+            if (pos >= g.count) pos = 0;
+            continue;
+        }
+        fos_port_log(path);
+        fos_port_photo((const uint8_t (*)[3]) photo.pal, FOS_PRINT_COLOURS, 256);
+        unsigned idle = fos_port_ms();
+        int redraw = 1, move = 0;
+        while (!fos_port_abort() && (unsigned)fos_port_ms() - idle < 60000)
+        {
+            if (redraw)
+            {
+                memcpy(cv->px, photo.px, FOS_W * FOS_H);
+                if (info)
+                {
+                    memset(cv->px + (FOS_H - 36) * FOS_W, PX_PANEL, 36 * FOS_W);
+                    snprintf(label, sizeof(label), "%d / %d", pos + 1, g.count);
+                    ui_photo_text(&fos_font_sm, 20, 463, label, 1, 0);
+                    ui_photo_text(&fos_font_sm, 360, 463, legacy ? "Last preview" : strrchr(jpeg, '/') + 1, 0, 1);
+                    ui_photo_text(&fos_font_sm, 700, 463, "INFO   MENU", 0, 2);
+                }
+                ui_instant_present();
+                redraw = 0;
+            }
+            int key = fos_port_key();
+            if (key == FK_NONE) { fos_port_sleep(40); continue; }
+            idle = fos_port_ms();
+            if (key == FK_MENU || key == FK_PLAY || key == FK_HOME) break;
+            if (key == FK_INFO || key == FK_SET) { info = !info; redraw = 1; }
+            if (key == FK_LEFT || key == FK_WHEEL_L || key == FK_DIAL_L) move = -1;
+            if (key == FK_RIGHT || key == FK_WHEEL_R || key == FK_DIAL_R) move = 1;
+            if (move) break;
+        }
+        fos_print_free(&photo);
+        if (!move) break;
+        dir = move;
+        pos = (pos + move + g.count) % g.count;
+    }
+    if (g.ids) fos_port_free(g.ids);
+    fos_port_palette();
+    if ((!g.count || g.failed) && !fos_port_abort())
+    {
+        instant_status(g.failed ? "Not enough memory" : "No Instant previews yet", -1);
+        instant_wait(1600);
+    }
+}
+
+static int instant_output(char *out, char *print, const struct fos_instant_job *j)
 {
     char dir[96];
     snprintf(dir, sizeof(dir), "%sDCIM/INSTANT", fos_port_card());
     if (fos_port_mkdir(dir) < 0) return 0;
     snprintf(dir, sizeof(dir), "%sDCIM/INSTANT/%03d", fos_port_card(), j->folder);
     if (fos_port_mkdir(dir) < 0) return 0;
+    snprintf(dir, sizeof(dir), "%sML/INSTANT", fos_port_card());
+    if (fos_port_mkdir(dir) < 0) return 0;
+    snprintf(dir, sizeof(dir), "%sML/INSTANT/%03d", fos_port_card(), j->folder);
+    if (fos_port_mkdir(dir) < 0) return 0;
     for (int i = 0; i < 100; i++)
     {
-        int n = snprintf(out, len, "%s/F%02d_%04d.JPG", dir, i, j->file);
-        if (n < 0 || n >= len) return 0;
-        if (fos_port_size(out) < 0) return 1;
+        gallery_paths((j->folder * 10000 + j->file) * 100 + i, print, out);
+        if (fos_port_size(out) < 0 && fos_port_size(print) < 0) return 1;
     }
     return 0;
 }
@@ -66,11 +215,10 @@ void fos_instant_run(int replay)
 {
     char path[128], jpeg[128], cache[96];
     struct fos_instant_job *j = &fos_instant_job;
-    snprintf(path, sizeof(path), "%sML/SETTINGS/LAST.FOS", fos_port_card());
-    if (!replay)
+    if (replay) { instant_gallery(); return; }
     {
         if (fos_port_abort()) return;
-        if (fos_port_size(j->raw) <= 0 || !instant_output(jpeg, sizeof(jpeg), j))
+        if (fos_port_size(j->raw) <= 0 || !instant_output(jpeg, path, j))
         {
             fos_instant_result = INSTANT_ERROR;
             instant_status("Check RAW file and card", -1);
@@ -121,14 +269,15 @@ void fos_instant_run(int replay)
     if (fos_print_load(path, &photo))
     {
         fos_port_photo((const uint8_t (*)[3]) photo.pal, FOS_PRINT_COLOURS, 256);
-        fos_port_present(photo.px, FOS_W, 0, FOS_H);
-        instant_wait(replay ? 15000 : 2000);
+        memcpy(cv->px, photo.px, FOS_W * FOS_H);
+        ui_instant_present();
+        instant_wait(2000);
         fos_print_free(&photo);
         fos_port_palette();
     }
     else
     {
-        instant_status(replay ? "No Instant preview yet" : "JPEG saved", -1);
+        instant_status("JPEG saved", -1);
         instant_wait(1500);
     }
 }

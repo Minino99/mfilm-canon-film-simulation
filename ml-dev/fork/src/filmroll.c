@@ -69,6 +69,9 @@ extern int is_continuous_af();  /* focus.c: LiveView, the lens on AF and Continu
 #include "fos.h"
 #include "fos_dev.h"
 #include "fos_wcopy.h"
+#ifdef FOS_INSTANT
+#include "fos_lcd7d.h"
+#endif
 
 #include <stdarg.h>
 
@@ -1174,7 +1177,16 @@ static void ui_overdrawn_check(int at_once)
         }
     }
     else if (overdrawn(&check, vram, 0, &y0, &y1))
+    {
+#ifdef FOS_INSTANT
+        if (!ext_monitor_hdmi)
+        {
+            y0 = lcd7_source(y0);
+            y1 = lcd7_source(y1);
+        }
+#endif
         fos_ui_overdrawn(y0, y1 + 1);
+    }
 }
 
 void fos_port_present(const uint8_t *rows, int pitch, int y0, int y1)
@@ -1184,6 +1196,22 @@ void fos_port_present(const uint8_t *rows, int pitch, int y0, int y1)
         return;
     y0 = COERCE(y0, 0, FOS_H);
     y1 = COERCE(y1, y0, FOS_H);
+#ifdef FOS_INSTANT
+    if (!ext_monitor_hdmi && y1 > y0)
+    {
+        int begin = y0 ? lcd7_edge(y0) : 0;
+        int end = y1 == FOS_H ? FOS_H : lcd7_edge(y1);
+        uint8_t black = photo_mode ? PX_BLACK : fos_ix(FC(RAMP_GRAY, 0));
+        for (int y = begin; y < end; y++)
+        {
+            uint8_t *dst = vram + y * BMPPITCH;
+            if (y < LCD7_PAD || y >= LCD7_PAD + LCD7_H) memset(dst, black, FOS_W);
+            else memcpy(dst, rows + (lcd7_source(y) - y0) * pitch, FOS_W);
+            shown_sum[y] = row_sum(dst);
+        }
+        return;
+    }
+#endif
     for (int y = y0; y < y1; y++)
     {
         memcpy(vram + y * BMPPITCH, rows + (y - y0) * pitch, FOS_W);

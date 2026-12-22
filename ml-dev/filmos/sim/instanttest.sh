@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 make -B out/sim CC="gcc -DFOS_INSTANT"
+gcc -O2 -Wall -Werror lcd7dtest.c -o out/lcd7dtest
+out/lcd7dtest
 card=$(mktemp -d)
 trap 'rm -rf "$card"' EXIT
 export FOS_CARD="$card/" FOS_MODE=2
@@ -16,7 +18,9 @@ FOS_SIZE=0 run
 FOS_SIZE=1 FOS_PRESET=1 run
 cmp "$raw" ../../films/sample/SAMPLE.CR2
 grep -qx 'Canon JPEG' "${raw%.CR2}.JPG"
-test -s "$card/ML/SETTINGS/LAST.FOS"
+pre="$card/ML/INSTANT/100"
+test -s "$pre/F00_0001.FOS"
+test -s "$pre/F01_0001.FOS"
 python - "$card" <<'PY'
 from pathlib import Path
 from PIL import Image
@@ -32,6 +36,16 @@ PY
 mv "$raw" "$raw.saved"
 if run; then exit 1; else test "$?" = 2; fi
 test "$(find "$card/DCIM/INSTANT" -name '*.JPG' | wc -l)" = 2
+mkdir "$card/DCIM/INSTANT/101"
+cp "$card/DCIM/INSTANT/100/F00_0001.JPG" "$card/DCIM/INSTANT/101/F00_0002.JPG"
+sha256sum "$card"/DCIM/INSTANT/*/*.JPG "$pre"/*.FOS > "$card/check"
+python ../../tools/instant_previews.py "$card" | grep 'Created 1, kept 2, errors 0'
+python ../../tools/instant_previews.py "$card" | grep 'Created 0, kept 3, errors 0'
+sha256sum -c "$card/check"
+cp "$pre/F00_0001.FOS" "$pre/F00_0003.FOS"
+printf '300 left\n600 wl\n900 dl\n1200 right\n1500 info\n1800 menu\n2200 end\n' > "$card/test"
+FOS_GALLERY=1 out/sim "$card/test" - 2>"$card/gallery.log" || { cat "$card/gallery.log"; exit 1; }
+sed -n 's|.*ML/INSTANT/||p' "$card/gallery.log" | diff -u <(printf '%s\n' 101/F00_0002.FOS 100/F01_0001.FOS 100/F00_0001.FOS 101/F00_0002.FOS 100/F00_0001.FOS) -
 printf 'noroll\nopen shelf\n800 set\n4000 end\n' > "$card/test"
 for mode in 0 1 2; do FOS_MODE=$mode out/sim "$card/test" -; done
 cat > "$card/test" <<'SCENE'

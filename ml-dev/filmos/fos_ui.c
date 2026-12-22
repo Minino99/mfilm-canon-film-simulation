@@ -103,6 +103,14 @@ void ui_damage_all()
 /* Canon drew over the screen: the canvas still holds what was presented
  * last, so those rows go back from it now, before Canon's show for another
  * frame (#49, #64). In a screen change the next frame paints them anyway. */
+#ifdef FOS_INSTANT
+void ui_instant_present(void)
+{
+    fos_port_present(cv->px, FOS_W, 0, FOS_H);
+    cv_on_screen = 1;
+}
+#endif
+
 void fos_ui_overdrawn(int y0, int y1)
 {
     y0 = fos_clamp(y0, 0, FOS_H);

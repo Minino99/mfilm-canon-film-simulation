@@ -44,13 +44,15 @@ jobs:
       - name: Package experimental card files
         run: |
           d=ml-dev/out/fork-7D.203
+          mkdir -p "$d/PC"
+          cp ml-dev/tools/instant_previews.py "$d/PC/"
           cp EOS7D.md "$d/M-FILM-README.txt"
           cp LICENSE "$d/LICENSE.txt"
           cp THIRD_PARTY.md "$d/THIRD_PARTY.txt"
           cp ml-dev/films/spektra/SPEKTRAFILM_LICENSE.txt "$d/"
           cp ml-dev/films/spektra/CHANGELOG.txt "$d/SPEKTRAFILM_CHANGELOG.txt"
           echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > "$d/SOURCE.txt"
-          z="mfilm-7d-203-$(cat VERSION)-instant_BETA.zip"
+          z="mfilm-7d-203-$(cat VERSION)-instant-gallery_BETA.zip"
           (cd "$d" && zip -qr "$GITHUB_WORKSPACE/$z" .)
           unzip -tq "$z"
           sha256sum "$z" > "$z.sha256"

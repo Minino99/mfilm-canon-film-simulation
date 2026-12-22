@@ -152,8 +152,8 @@ static void home_bake()
     ui_to_bg(1);
     ui_status_bar(T("HOME"));
     struct hint h[] = { { "^v", T("Select") }, { "SET", T("Open") }, { FOS_KEY_INFO, T("Settings") }, { "PLAY", T("Prints") }, { "MENU", T("Camera") } };
-    if (ui_instant()) h[3] = h[4];
-    ui_hints(h, ui_instant() ? 4 : 5);
+    if (ui_instant()) h[3] = (struct hint) { "PLAY", "Gallery" };
+    ui_hints(h, 5);
     film_card();
     ui_to_bg(0);
 }
@@ -202,8 +202,16 @@ void home_key(int k)
             ui_leave();
             break;
         case FK_PLAY:
-            if (ui_instant()) ui_leave();
-            else ui_go(SCR_PRINTS, 0, GO_FADE);
+#ifdef FOS_INSTANT
+            if (ui_instant())
+            {
+                fos_instant_run(1);
+                home_enter(0);
+                ui_damage_all();
+                return;
+            }
+#endif
+            ui_go(SCR_PRINTS, 0, GO_FADE);
             break;
     }
     home_list = 1;

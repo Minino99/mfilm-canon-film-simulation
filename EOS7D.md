@@ -1,7 +1,7 @@
 # M-Film per Canon EOS 7D originale · firmware 2.0.3
 
-**Build Instant sperimentale per la 7D originale.** La versione precedente si è avviata
-su una 7D. Instant è stata provata nel simulatore e va ancora verificata sul corpo macchina.
+**Build Instant sperimentale per la 7D originale.** La versione Instant precedente funziona su una 7D.
+La galleria e le proporzioni dello schermo vanno ancora verificate sulla fotocamera.
 La 7D Mark II è esclusa.
 La compilazione ARM e la prova del caricatore in QEMU non verificano l'avvio,
 la memoria disponibile, la comunicazione fra i due DIGIC o la scrittura sulla CF.
@@ -16,8 +16,7 @@ In **Print size** scegli Small per la prima prova. MENU torna a Home.
 Apri **Choose preset**, scegli la pellicola con le ghiere e premi SET.
 
 Scatta e rilascia il pulsante. Quando la fotocamera è libera, M-Film sviluppa il
-CR2 e mostra il risultato per circa due secondi. PLAY dalla schermata di scatto
-richiama l'ultima anteprima. I JPEG sono in DCIM/INSTANT/100 (il numero segue
+CR2 e mostra il risultato per circa due secondi. I JPEG sono in DCIM/INSTANT/100 (il numero segue
 la cartella Canon). F00_0001.JPG corrisponde allo scatto 0001. Se il nome è già
 presente il prefisso diventa F01, F02 e così via. I file Canon restano separati.
 
@@ -27,6 +26,32 @@ può ripartire quando rilasci. Attendi il risultato prima di spegnere. La coda d
 12 scatti è in RAM e si perde allo spegnimento. Le foto oltre la capacità della
 coda rimangono sulla scheda in formato Canon. Evita la raffica per la prima prova.
 Per riprendere il rullino sospeso torna a Basic o Realistic.
+
+## Galleria Instant
+
+Premi PLAY da Home o dalla schermata di scatto. La galleria si apre sul numero
+più alto, in ordine di cartella, scatto e copia. Scorri con una delle due ghiere
+o sposta il joystick a sinistra o destra. INFO o SET mostra e nasconde nome
+e contatore. PLAY o MENU chiude la galleria, che si chiude anche dopo 60 secondi
+di inattività. Ogni nuova anteprima occupa circa 367 KiB in ML/INSTANT.
+Le bande nere sopra e sotto sul display interno mantengono le proporzioni 3:2
+di menu e anteprime. I JPEG conservano la risoluzione di stampa scelta.
+
+### Recuperare le anteprime della versione precedente
+
+La vecchia versione conservava una sola anteprima. Per sfogliare tutti i JPEG
+Instant già scattati, usa la cartella PC dello ZIP su un computer con Python 3.
+Su una copia locale che contiene DCIM/INSTANT, esegui dalla radice dello ZIP estratto
+(sostituisci il percorso con quello della copia).
+
+```powershell
+py -m pip install Pillow
+py .\PC\instant_previews.py "C:\Backup7D"
+```
+
+Lo script crea solo le anteprime mancanti in ML/INSTANT e lascia intatti i JPEG.
+Quando aggiorni la scheda, unisci ML/INSTANT alla cartella corrispondente
+senza sovrascrivere file esistenti. La cartella PC serve solo sul computer.
 
 ## Prima della prova
 
