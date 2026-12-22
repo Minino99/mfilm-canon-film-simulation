@@ -143,6 +143,10 @@ mkdir -p "$HERE/out" && echo "$USED" > "$HERE/out/.size-$PLAT$TAG"
 
 rm -rf "$OUT" && mkdir -p "$OUT"
 (cd "$OUT" && unzip -q "$SRC/platform/$PLAT/$ZIP")
+# Experimental 7D port is for cards already booting ML. Never ship an installer.
+if [ "$PLAT" = "7D.203" ]; then
+    find "$OUT" -iname '*.fir' -delete
+fi
 # Core: none of Magic Lantern's extras on the card (no modules, scripts or crop marks: nothing could use them)
 if [ -n "$CORE" ]; then
     for D in modules scripts cropmks doc; do rm -rf "${OUT:?}/ML/$D"; done
