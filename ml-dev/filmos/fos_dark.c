@@ -286,7 +286,7 @@ void fos_instant_run(int replay)
         struct fos_print view;
         if (d)
         {
-            fos_dev_preview(d, &view);
+            fos_dev_early_preview(d, &view);
             fos_dev_jpeg(d, jpeg);
             if (j->size > FOS_SIZE_S) fos_dev_big(d, j->size, 0);
             if (j->stamp) fos_dev_stamp(d, 1);

@@ -2083,7 +2083,7 @@ struct fos_dev *fos_dev_start(const char *cr2, const char *print, int film, int 
 }
 
 #ifdef FOS_INSTANT
-void fos_dev_preview(struct fos_dev *d, struct fos_print *view)
+void fos_dev_early_preview(struct fos_dev *d, struct fos_print *view)
 {
     d->preview = view;
     view->px = 0;

@@ -161,7 +161,7 @@ struct fos_dev *fos_dev_start(const char *cr2, const char *print, int film, int 
 int fos_dev_step(struct fos_dev *d, int budget_ms);
 #ifdef FOS_INSTANT
 /* Yield once before encoding. The pixels are borrowed until fos_dev_free. */
-void fos_dev_preview(struct fos_dev *d, struct fos_print *view);
+void fos_dev_early_preview(struct fos_dev *d, struct fos_print *view);
 #endif
 /* the finished frame, small, RGB: for the contact sheet and the animation */
 const uint8_t *fos_dev_thumb(const struct fos_dev *d);
