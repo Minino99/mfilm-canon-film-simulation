@@ -113,7 +113,7 @@ enum
     FS_HUD, FS_LEDS, FS_FOCUS, FS_WIND,
     FS_APKEYS, FS_LENS_WIDE, FS_FSTOP,
     FS_STARTUP, FS_PLAYLOCK, FS_BOOTANIM, FS_DEBUG,
-    FS_MODE,            /* film mode: 0 Basic (a finished roll goes straight to the darkroom), 1 Realistic (rewind it first), 2 Instant */
+    FS_MODE,            /* film mode: 0 Basic (a finished roll goes straight to the darkroom), 1 Realistic (rewind it first), 2 Instant, 3 Canon */
     FS_FILM, FS_EXP,
     FS_SCR_STD,         /* screen colour: 0 Canon's conversion, 1 Rec.709 */
     FS_SCR_SAT, FS_SCR_WARM, FS_SCR_BRIGHT,     /* -FOS_SCR_STEPS..FOS_SCR_STEPS */
@@ -204,7 +204,7 @@ extern struct fos_instant_job fos_instant_job;
 enum { INSTANT_RETRY, INSTANT_SAVED, INSTANT_ERROR };
 extern volatile int fos_instant_result;
 void fos_instant_run(int replay);
-#define FOS_MODE_COUNT 3
+#define FOS_MODE_COUNT 4
 #else
 #define FOS_MODE_COUNT 2
 #endif

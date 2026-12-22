@@ -43,7 +43,7 @@ python ../../tools/instant_previews.py "$card" | grep 'Created 1, kept 2, errors
 python ../../tools/instant_previews.py "$card" | grep 'Created 0, kept 3, errors 0'
 sha256sum -c "$card/check"
 cp "$pre/F00_0001.FOS" "$pre/F00_0003.FOS"
-printf '300 left\n600 wl\n900 dl\n1200 right\n1500 info\n1800 menu\n2200 end\n' > "$card/test"
+printf '300 left\n600 wl\n900 dl\n1200 right\n1500 info\n1700 set\n1900 set\n2100 menu\n2400 end\n' > "$card/test"
 FOS_GALLERY=1 out/sim "$card/test" - 2>"$card/gallery.log" || { cat "$card/gallery.log"; exit 1; }
 sed -n 's|.*ML/INSTANT/||p' "$card/gallery.log" | diff -u <(printf '%s\n' 101/F00_0002.FOS 100/F01_0001.FOS 100/F00_0001.FOS 101/F00_0002.FOS 100/F00_0001.FOS) -
 printf 'noroll\nopen shelf\n800 set\n4000 end\n' > "$card/test"
@@ -59,7 +59,10 @@ open home
 2700 set
 3100 set
 3500 set
-4100 end
+3900 set
+4500 end
 SCENE
 FOS_MODE=0 out/sim "$card/test" - 2>"$card/log"
-grep '^mode=' "$card/log" | diff -u <(printf 'mode=%s roll=7/24\n' 1 2 0) -
+grep '^mode=' "$card/log" | diff -u <(printf 'mode=%s roll=7/24\n' 1 2 3 0) -
+printf 'roll 1 7 24\nopen home\n800 set\n1500 menu\n2200 end\n' > "$card/test"
+FOS_MODE=3 out/sim "$card/test" -

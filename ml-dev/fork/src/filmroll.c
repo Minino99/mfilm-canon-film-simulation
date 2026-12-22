@@ -90,7 +90,7 @@ static CONFIG_INT("filmroll.playlock",  play_lock,        1);
 static CONFIG_INT("filmroll.startup",   startup_picker,   2);   /* 0 off, 1 when no film, 2 always */
 static CONFIG_INT("filmroll.bootanim",  boot_anim,        1);
 static CONFIG_INT("filmroll.debug",     debug_log,        1);
-static CONFIG_INT("filmroll.mode",      film_mode,        0);   /* 0 Basic, 1 Realistic, 2 Instant */
+static CONFIG_INT("filmroll.mode",      film_mode,        0);   /* 0 Basic, 1 Realistic, 2 Instant, 3 Canon */
 static CONFIG_INT("filmroll.lens_wide", lens_widest,      6);   /* index into fos_fstops: f/1.8 */
 static CONFIG_INT("filmroll.fstop",     manual_fstop,     6);
 static CONFIG_INT("filmroll.ap_keys",   aperture_keys,    0);   /* 0 wheel in Av, 1 up/down, 2 menu only */
@@ -128,12 +128,15 @@ static volatile int leds_until = 0;     /* keep LEDs lit until this ms clock */
 static volatile int hud_dirty = 1;
 
 #ifdef FOS_INSTANT
+#define CANON_ACTIVE (film_mode == 3)
 #define INSTANT_ACTIVE (film_mode == 2)
+extern int fos_fill_preview;
 #else
+#define CANON_ACTIVE 0
 #define INSTANT_ACTIVE 0
 #endif
-#define ROLL_FINISHED (!INSTANT_ACTIVE && roll_loaded && frames_shot >= roll_exposures)
-#define ROLL_IN_PROGRESS (!INSTANT_ACTIVE && roll_loaded && frames_shot < roll_exposures)
+#define ROLL_FINISHED (!CANON_ACTIVE && !INSTANT_ACTIVE && roll_loaded && frames_shot >= roll_exposures)
+#define ROLL_IN_PROGRESS (!CANON_ACTIVE && !INSTANT_ACTIVE && roll_loaded && frames_shot < roll_exposures)
 
 static volatile int end_due = 0;        /* the roll was just finished: ms when to ask about it */
 static volatile int dev_busy = 0;       /* developing: keep the camera awake */
@@ -482,7 +485,7 @@ static int saves_raw()
  * it asks for them. RAW+JPEG is fine: the darkroom uses the RAW. */
 static void film_capture_check()
 {
-    if (!roll_loaded && !INSTANT_ACTIVE) return;
+    if (CANON_ACTIVE || (!roll_loaded && !INSTANT_ACTIVE)) return;
     int raw = saves_raw();
     int review_off = image_review_time == 0;
     if (raw && review_off) return;
@@ -661,7 +664,7 @@ static void instant_capture(int folder, int file)
 /* log every new file number since the last poll */
 static void poll_frames()
 {
-    if (!roll_loaded && !INSTANT_ACTIVE)
+    if (CANON_ACTIVE || (!roll_loaded && !INSTANT_ACTIVE))
         return;
 
     int now = get_shooting_card()->file_number;
@@ -880,7 +883,7 @@ static void film_ui_close()
      * show between ours (#19, #64). hud_step gives it back if ours doesn't
      * come; Canon's menu (AFTER_CANON_MENU) gets it now. */
     canon_handover = 0;
-    if (HUD_HOLDS && hud_enabled && !INSTANT_ACTIVE && roll_loaded && DISPLAY_IS_ON && !film_movie_mode() && !(ui_after & AFTER_CANON_MENU))
+    if (HUD_HOLDS && hud_enabled && !CANON_ACTIVE && !INSTANT_ACTIVE && roll_loaded && DISPLAY_IS_ON && !film_movie_mode() && !(ui_after & AFTER_CANON_MENU))
     {
         canon_gui_disable_front_buffer();
         clrscr();
@@ -937,7 +940,7 @@ static void ui_task(int open)
         dbg("film os: %d labels painted in %d ms (%d ms of it in the frames)",
             stat_all.labels, stat_all.labels_ms, stat_all.paint_ms);
 
-    if (ui_after & AFTER_APPLY)
+    if (!CANON_ACTIVE && (ui_after & AFTER_APPLY))
     {
         apply_film(INSTANT_ACTIVE ? COERCE(film_sel, 0, fos_nfilms - 1) : roll_film);
         expsim_due = 1;
@@ -1179,7 +1182,7 @@ static void ui_overdrawn_check(int at_once)
     else if (overdrawn(&check, vram, 0, &y0, &y1))
     {
 #ifdef FOS_INSTANT
-        if (!ext_monitor_hdmi)
+        if (!ext_monitor_hdmi && !fos_fill_preview)
         {
             y0 = lcd7_source(y0);
             y1 = lcd7_source(y1);
@@ -1199,13 +1202,23 @@ void fos_port_present(const uint8_t *rows, int pitch, int y0, int y1)
 #ifdef FOS_INSTANT
     if (!ext_monitor_hdmi && y1 > y0)
     {
+        if (fos_fill_preview)
+        {
+            for (int y = y0; y < y1; y++)
+            {
+                uint8_t *dst = vram + y * BMPPITCH;
+                const uint8_t *src = rows + (y - y0) * pitch;
+                for (int x = 0; x < FOS_W; x++) dst[x] = src[lcd7_column(x)];
+                shown_sum[y] = row_sum(dst);
+            }
+            return;
+        }
         int begin = y0 ? lcd7_edge(y0) : 0;
         int end = y1 == FOS_H ? FOS_H : lcd7_edge(y1);
-        uint8_t black = photo_mode ? PX_BLACK : fos_ix(FC(RAMP_GRAY, 0));
         for (int y = begin; y < end; y++)
         {
             uint8_t *dst = vram + y * BMPPITCH;
-            if (y < LCD7_PAD || y >= LCD7_PAD + LCD7_H) memset(dst, black, FOS_W);
+            if (photo_mode && (y < LCD7_PAD || y >= LCD7_PAD + LCD7_H)) memset(dst, PX_BLACK, FOS_W);
             else memcpy(dst, rows + (lcd7_source(y) - y0) * pitch, FOS_W);
             shown_sum[y] = row_sum(dst);
         }
@@ -1665,6 +1678,7 @@ void fos_port_unkeep(void *p)
 
 void fos_port_roll(struct fos_roll *r)
 {
+    if (CANON_ACTIVE) { memset(r, 0, sizeof(*r)); return; }
     if (INSTANT_ACTIVE)
     {
         memset(r, 0, sizeof(*r));
@@ -1832,12 +1846,12 @@ void fos_port_set(int s, int value)
 {
     int *v = setting_var(s);
 #ifdef FOS_INSTANT
-    if (s == FS_MODE && (value == 2 || INSTANT_ACTIVE) && value != film_mode)
+    if (s == FS_MODE && (value >= 2 || INSTANT_ACTIVE || CANON_ACTIVE) && value != film_mode)
     {
         /* Freeze the roll counter, including across a restart. */
         last_file_number = get_shooting_card()->file_number;
         instant_folder = get_shooting_card()->folder_number;
-        if (value == 2 || roll_loaded) ui_after |= AFTER_APPLY;
+        if (value == 2 || (value < 2 && roll_loaded)) ui_after |= AFTER_APPLY;
         else ui_after &= ~AFTER_APPLY;
     }
 #endif
@@ -1902,6 +1916,7 @@ void fos_port_action(int action, int a, int b)
     switch (action)
     {
         case FA_LOAD:
+            if (CANON_ACTIVE) break;
             if (INSTANT_ACTIVE)
             {
                 film_sel = COERCE(a, 0, fos_nfilms - 1);
@@ -2022,14 +2037,14 @@ static volatile int hud_showing = 0;    /* HUD drawn on the LiveView screen */
 
 static int hud_visible()
 {
-    return hud_enabled && !INSTANT_ACTIVE && roll_loaded && lv && display_idle() && !film_movie_mode() && !ui_running;
+    return hud_enabled && !CANON_ACTIVE && !INSTANT_ACTIVE && roll_loaded && lv && display_idle() && !film_movie_mode() && !ui_running;
 }
 
 /* a DSLR shooting through the viewfinder: the back screen shows Canon's
  * settings display, and the top plate (fos_hud_plate) goes over it */
 static int plate_visible()
 {
-    return !FOS_LV_ONLY && hud_enabled && !INSTANT_ACTIVE && roll_loaded && !lv && display_is_on() && display_idle()
+    return !FOS_LV_ONLY && hud_enabled && !CANON_ACTIVE && !INSTANT_ACTIVE && roll_loaded && !lv && display_is_on() && display_idle()
         && !film_movie_mode() && !ui_running;
 }
 
@@ -2509,6 +2524,8 @@ static int ui_key(struct event *event, int key)
 
 static unsigned int lv_key(unsigned int key)
 {
+    /* Leave even the delete key to Canon during playback and in dialogs. */
+    if (CANON_ACTIVE && (key != MODULE_KEY_TRASH || !shooting_screen())) return 1;
     /* what used to open the Magic Lantern menu opens home instead */
     if (key == MODULE_KEY_TRASH || key == MODULE_KEY_TOUCH_2_FINGER)
     {
@@ -2828,12 +2845,15 @@ static void filmroll_task()
         instant_folder = get_shooting_card()->folder_number;
     }
 #endif
-    startup_task();
+    if (!CANON_ACTIVE) startup_task();
     film_capture_check();
 
     int last_alive = 0;
     TASK_LOOP
     {
+        /* Canon owns capture and playback. The trash key still opens settings.
+         * Resume queued developments only after leaving Canon mode. */
+        if (CANON_ACTIVE) { msleep(50); continue; }
         poll_frames();
 #ifdef FOS_INSTANT
         instant_step();

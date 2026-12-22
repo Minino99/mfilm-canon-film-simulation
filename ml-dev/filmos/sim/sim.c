@@ -249,6 +249,7 @@ void fos_port_free(void *p) { free(p); }
 void fos_port_roll(struct fos_roll *r)
 {
     *r = roll;
+    if (ui_canon()) { memset(r, 0, sizeof(*r)); return; }
     if (ui_instant())
     {
         memset(r, 0, sizeof(*r));

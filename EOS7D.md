@@ -11,7 +11,8 @@ Sono possibili blocchi, perdita di dati o danni alla fotocamera.
 
 Con la 7D in modalità foto, scegli RAW a piena risoluzione o RAW + JPEG e disattiva
 la revisione immagini Canon. Apri Home con il cestino, premi INFO e seleziona
-**Film mode**. SET passa da Basic a Realistic, poi Instant e di nuovo Basic.
+**Film mode**. SET passa da Basic a Realistic, poi Instant, Canon e di nuovo Basic.
+Usa destra da Instant per passare a Canon, sinistra per tornare a Instant.
 In **Print size** scegli Small per la prima prova. MENU torna a Home.
 Apri **Choose preset**, scegli la pellicola con le ghiere e premi SET.
 
@@ -27,15 +28,27 @@ può ripartire quando rilasci. Attendi il risultato prima di spegnere. La coda d
 coda rimangono sulla scheda in formato Canon. Evita la raffica per la prima prova.
 Per riprendere il rullino sospeso torna a Basic o Realistic.
 
+## Canon
+
+In **Film mode > Canon** la 7D scatta e riproduce normalmente. M-Film sospende
+i preset, il blocco ISO, il conteggio del rullino, gli sviluppi in attesa e
+la schermata iniziale. Magic Lantern rimane caricato. Dalla schermata di scatto
+premi il cestino, poi INFO per riaprire le impostazioni.
+La modalità conserva le impostazioni correnti della fotocamera. Controlla ISO,
+bilanciamento del bianco e Stile Foto, che il preset precedente può aver cambiato.
+Per solo JPEG scegli L Fine nel menu Canon. Prima di tornare a Instant scegli RAW
+a piena risoluzione e disattiva la revisione immagini Canon.
+
 ## Galleria Instant
 
 Premi PLAY da Home o dalla schermata di scatto. La galleria si apre sul numero
 più alto, in ordine di cartella, scatto e copia. Scorri con una delle due ghiere
-o sposta il joystick a sinistra o destra. INFO o SET mostra e nasconde nome
+o sposta il joystick a sinistra o destra. INFO mostra e nasconde nome
 e contatore. PLAY o MENU chiude la galleria, che si chiude anche dopo 60 secondi
 di inattività. Ogni nuova anteprima occupa circa 367 KiB in ML/INSTANT.
-Le bande nere sopra e sotto sul display interno mantengono le proporzioni 3:2
-di menu e anteprime. I JPEG conservano la risoluzione di stampa scelta.
+Sul display interno le anteprime Instant riempiono il pannello 4:3 ritagliando
+circa il 5,6% per lato. SET alterna la vista piena e quella integrale con bande.
+Il menu estende lo sfondo ai bordi. I JPEG e i CR2 restano interi.
 
 ### Recuperare le anteprime della versione precedente
 

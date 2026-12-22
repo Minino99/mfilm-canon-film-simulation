@@ -5,6 +5,9 @@
 #define FOS_LCD7D_H
 enum { LCD7_H = 426, LCD7_PAD = (480 - LCD7_H) / 2 };
 
+/* Fill the 4:3 panel from the middle 640 of 720 columns. */
+static inline int lcd7_column(int x) { return 40 + (x * 8 + 4) / 9; }
+
 static inline int lcd7_edge(int src)
 {
     return LCD7_PAD + (src * LCD7_H + 239) / 480;

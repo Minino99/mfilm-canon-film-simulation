@@ -56,6 +56,12 @@ static void film_card()
     fos_rrect(cv, CARD_X, CARD_Y, CARD_W, CARD_H, 18, FC(RAMP_GRAY, 15), OPAQUE);
     int cx = CARD_X + CARD_W / 2;
     char b[200];
+    if (ui_canon())
+    {
+        fos_text_c(cv, &fos_font_lg, cx, CARD_Y + 138, "Canon", C_TEXT, OPAQUE, 0);
+        fos_text_c(cv, &fos_font_sm, cx, CARD_Y + 176, "M-Film paused", C_ACCENT, OPAQUE, 0);
+        return;
+    }
     if (ui_instant())
     {
         fos_text_c(cv, &fos_font_xs, cx, CARD_Y + 26, "INSTANT", C_ACCENT, OPAQUE, 48);
@@ -130,11 +136,12 @@ static int roll_done()
 static void home_layout(int want)
 {
     home_n = 0;
-    if (ui_instant() || !ui_roll.loaded) home_rows[home_n++] = HA_LOAD;
+    if (ui_canon()) home_rows[home_n++] = HA_SETTINGS;
+    else if (ui_instant() || !ui_roll.loaded) home_rows[home_n++] = HA_LOAD;
     else if (roll_done()) { home_rows[home_n++] = HA_END; home_rows[home_n++] = HA_FILM; }
     else { home_rows[home_n++] = HA_ROLL; home_rows[home_n++] = HA_FILM; }
-    if (!ui_instant()) home_rows[home_n++] = HA_DARK;
-    home_rows[home_n++] = HA_SETTINGS;
+    if (!ui_instant() && !ui_canon()) home_rows[home_n++] = HA_DARK;
+    if (!ui_canon()) home_rows[home_n++] = HA_SETTINGS;
     int total = ROW_H1 + (home_n - 1) * ROW_H;
     home_y[0] = CARD_Y + (CARD_H - total) / 2;
     for (int i = 0; i < home_n; i++) home_y[i + 1] = home_y[i] + (i ? ROW_H : ROW_H1);
@@ -153,7 +160,8 @@ static void home_bake()
     ui_status_bar(T("HOME"));
     struct hint h[] = { { "^v", T("Select") }, { "SET", T("Open") }, { FOS_KEY_INFO, T("Settings") }, { "PLAY", T("Prints") }, { "MENU", T("Camera") } };
     if (ui_instant()) h[3] = (struct hint) { "PLAY", "Gallery" };
-    ui_hints(h, 5);
+    if (ui_canon()) h[3] = h[4];
+    ui_hints(h, ui_canon() ? 4 : 5);
     film_card();
     ui_to_bg(0);
 }
@@ -203,6 +211,7 @@ void home_key(int k)
             break;
         case FK_PLAY:
 #ifdef FOS_INSTANT
+            if (ui_canon()) { ui_leave(); return; }
             if (ui_instant())
             {
                 fos_instant_run(1);
@@ -287,7 +296,7 @@ static void home_row(int i, int selected)
             title = T("Settings");
             snprintf(sub, sizeof(sub), T("%s viewfinder " T_DOT " %s prints " T_DOT " %s"),
                      T(hud_names[fos_port_get(FS_HUD) ? fos_clamp(fos_port_get(FS_HUD_STYLE), 0, FOS_HUD_STYLES - 1) : FOS_HUD_STYLES]),
-                     size_letters[fos_clamp(fos_port_get(FS_SIZE), 0, FOS_SIZES - 1)], ui_instant() ? "Instant" : ui_realistic() ? T("Realistic") : T("Basic"));
+                     size_letters[fos_clamp(fos_port_get(FS_SIZE), 0, FOS_SIZES - 1)], ui_canon() ? "Canon" : ui_instant() ? "Instant" : ui_realistic() ? T("Realistic") : T("Basic"));
             break;
     }
     int x = LIST_X + 20;
@@ -385,7 +394,7 @@ static const char *const apkey_choices[] = { N_("Dial in Av"), N_("Up / Down"), 
 /* i18n: mdb */
 static const char *const start_choices[] = { N_("Off"), N_("When no film"), N_("Always") };
 /* i18n: mdb */
-static const char *const mode_choices[] = { N_("Basic"), N_("Realistic"), "Instant" };
+static const char *const mode_choices[] = { N_("Basic"), N_("Realistic"), "Instant", "Canon" };
 /* i18n: mdb */
 static const char *const iso_choices[] = { N_("Free"), N_("Locked") };
 /* i18n: mdb */
@@ -400,7 +409,7 @@ static const struct item settings_items[] =
     { N_("Exposure simulation"), IT_TOGGLE, FS_EXPSIM, 0, 0, N_("On: LiveView shows the exposure you'll get. Off: bright, to focus a manual lens.") },
     { N_("Print size"), IT_CHOICE, FS_SIZE, size_choices, FOS_SIZES, N_("How big the darkroom develops. Bigger prints zoom in further and take longer.") },
     { N_("Date stamp"), IT_TOGGLE, FS_STAMP, 0, 0, N_("The day it was shot in the corner of each print, like a compact's data back.") },
-    { N_("Film mode"), IT_CHOICE, FS_MODE, mode_choices, FOS_MODE_COUNT, FOS_MODE_COUNT == 3 ? "Basic or Realistic rolls. Instant saves a film JPEG for each full RAW." : N_("Basic: a finished roll goes straight to the darkroom. Realistic: rewind it first.") },
+    { N_("Film mode"), IT_CHOICE, FS_MODE, mode_choices, FOS_MODE_COUNT, FOS_MODE_COUNT == 4 ? "Canon pauses M-Film. Instant develops each RAW. Basic and Realistic use rolls." : N_("Basic: a finished roll goes straight to the darkroom. Realistic: rewind it first.") },
     { N_("Film ISO"), IT_CHOICE, FS_ISO_LOCK, iso_choices, 2, N_("Locked: the ISO stays at the film's while a roll is in. Free: turn it as you like.") },
     { N_("Flash"), IT_TOGGLE, FS_FLASH, 0, 0, N_("On: a flash that is raised, or on the hot shoe, fires. Off: it never does.") },
     { N_("Manual lens"), IT_PAGE, PAGE_LENS, 0, 0, N_("The aperture of an adapted lens, which the camera can't read.") },
@@ -871,6 +880,14 @@ static void preview_stamp()
 static void preview_mode()
 {
     int cx = PV_X + PV_W / 2, real = ui_realistic();
+    if (ui_canon())
+    {
+        fos_text_c(cv, &fos_font_lg, cx, PV_Y + 94, "Canon", C_TEXT, OPAQUE, 0);
+        fos_text_cfit(cv, &fos_font_sm, cx, PV_Y + 130, "Native shooting and PLAY", C_TEXT2, OPAQUE, 0, PV_W - 16);
+        fos_text_cfit(cv, &fos_font_sm, cx, PV_Y + 156, "Check ISO, WB and style", C_TEXT2, OPAQUE, 0, PV_W - 16);
+        preview_caption(T("FILM MODE"));
+        return;
+    }
     if (ui_instant())
     {
         ui_icon(ICON_PRINTS, cx, PV_Y + 60, C_ACCENT, OPAQUE);

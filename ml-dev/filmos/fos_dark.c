@@ -18,6 +18,7 @@
 /* One JPEG and one indexed preview per Instant capture, independent of rolls. */
 struct fos_instant_job fos_instant_job;
 volatile int fos_instant_result;
+int fos_fill_preview;
 
 static void instant_status(const char *msg, int percent)
 {
@@ -134,7 +135,7 @@ static void instant_gallery(void)
         snprintf(path, sizeof(path), "%sML/SETTINGS/LAST.FOS", fos_port_card());
         if (fos_print_whole(path)) g.count = 1;
     }
-    int pos = g.count - 1, dir = -1, info = 1;
+    int pos = g.count - 1, dir = -1, info = 1, fill = 1;
     while (g.count && !g.failed && !fos_port_abort())
     {
         struct fos_print photo;
@@ -157,14 +158,15 @@ static void instant_gallery(void)
         {
             if (redraw)
             {
+                fos_fill_preview = fill;
                 memcpy(cv->px, photo.px, FOS_W * FOS_H);
                 if (info)
                 {
                     memset(cv->px + (FOS_H - 36) * FOS_W, PX_PANEL, 36 * FOS_W);
                     snprintf(label, sizeof(label), "%d / %d", pos + 1, g.count);
-                    ui_photo_text(&fos_font_sm, 20, 463, label, 1, 0);
+                    ui_photo_text(&fos_font_sm, 60, 463, label, 1, 0);
                     ui_photo_text(&fos_font_sm, 360, 463, legacy ? "Last preview" : strrchr(jpeg, '/') + 1, 0, 1);
-                    ui_photo_text(&fos_font_sm, 700, 463, "INFO   MENU", 0, 2);
+                    ui_photo_text(&fos_font_sm, 660, 463, fill ? "SET Fit" : "SET Fill", 0, 2);
                 }
                 ui_instant_present();
                 redraw = 0;
@@ -173,11 +175,13 @@ static void instant_gallery(void)
             if (key == FK_NONE) { fos_port_sleep(40); continue; }
             idle = fos_port_ms();
             if (key == FK_MENU || key == FK_PLAY || key == FK_HOME) break;
-            if (key == FK_INFO || key == FK_SET) { info = !info; redraw = 1; }
+            if (key == FK_SET) { fill = !fill; redraw = 1; }
+            if (key == FK_INFO) { info = !info; redraw = 1; }
             if (key == FK_LEFT || key == FK_WHEEL_L || key == FK_DIAL_L) move = -1;
             if (key == FK_RIGHT || key == FK_WHEEL_R || key == FK_DIAL_R) move = 1;
             if (move) break;
         }
+        fos_fill_preview = 0;
         fos_print_free(&photo);
         if (!move) break;
         dir = move;
@@ -270,8 +274,10 @@ void fos_instant_run(int replay)
     {
         fos_port_photo((const uint8_t (*)[3]) photo.pal, FOS_PRINT_COLOURS, 256);
         memcpy(cv->px, photo.px, FOS_W * FOS_H);
+        fos_fill_preview = 1;
         ui_instant_present();
         instant_wait(2000);
+        fos_fill_preview = 0;
         fos_print_free(&photo);
         fos_port_palette();
     }
