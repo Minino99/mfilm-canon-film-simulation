@@ -113,7 +113,7 @@ enum
     FS_HUD, FS_LEDS, FS_FOCUS, FS_WIND,
     FS_APKEYS, FS_LENS_WIDE, FS_FSTOP,
     FS_STARTUP, FS_PLAYLOCK, FS_BOOTANIM, FS_DEBUG,
-    FS_MODE,            /* film mode: 0 Basic (a finished roll goes straight to the darkroom), 1 Realistic (rewind it first) */
+    FS_MODE,            /* film mode: 0 Basic (a finished roll goes straight to the darkroom), 1 Realistic (rewind it first), 2 Instant */
     FS_FILM, FS_EXP,
     FS_SCR_STD,         /* screen colour: 0 Canon's conversion, 1 Rec.709 */
     FS_SCR_SAT, FS_SCR_WARM, FS_SCR_BRIGHT,     /* -FOS_SCR_STEPS..FOS_SCR_STEPS */
@@ -192,7 +192,22 @@ struct fos_roll
 enum { FOS_OPEN_SHELF, FOS_OPEN_HOME, FOS_OPEN_BOOT, FOS_OPEN_BOOT_LV,
        FOS_OPEN_PRINTS,     /* PLAY: the latest prints */
        FOS_OPEN_END,        /* the roll has just been finished */
-       FOS_OPEN_DARKROOM };
+       FOS_OPEN_DARKROOM, FOS_OPEN_INSTANT, FOS_OPEN_LAST };
+
+#ifdef FOS_INSTANT
+/* The camera task owns the queue. The UI task only processes its head. */
+struct fos_instant_job {
+    char raw[96], when[32], aperture[8];
+    int film, folder, file, size, stamp;
+};
+extern struct fos_instant_job fos_instant_job;
+enum { INSTANT_RETRY, INSTANT_SAVED, INSTANT_ERROR };
+extern volatile int fos_instant_result;
+void fos_instant_run(int replay);
+#define FOS_MODE_COUNT 3
+#else
+#define FOS_MODE_COUNT 2
+#endif
 
 /* ---------------------------------------------------------------- the port */
 

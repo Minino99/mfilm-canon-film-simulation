@@ -281,7 +281,7 @@ void fos_port_set(int s, int v)
 void fos_port_action(int a, int x, int y)
 {
     fprintf(stderr, "[%6d ms] action %d (%d, %d)\n", now_ms, a, x, y);
-    if (a == FA_LOAD)
+    if (a == FA_LOAD && !ui_instant())
     {
         roll.loaded = 1; roll.number++; roll.film = x; roll.exposures = fos_exposure_choices[y];
         roll.shot = 0; roll.nrecent = 0;
@@ -411,6 +411,23 @@ int main(int argc, char **argv)
     sim_films();
     fos_port_palette();
     hold_quality();
+#ifdef FOS_INSTANT
+    if (getenv("FOS_INSTANT_RAW"))
+    {
+        struct fos_instant_job *j = &fos_instant_job;
+        snprintf(j->raw, sizeof(j->raw), "%s", getenv("FOS_INSTANT_RAW"));
+        j->folder = 100; j->file = 1;
+        j->film = getenv("FOS_PRESET") ? atoi(getenv("FOS_PRESET")) : 0;
+        j->size = fos_port_get(FS_SIZE);
+        strcpy(j->when, "2026-12-22 12:00");
+        strcpy(j->aperture, "2.8");
+        fos_ui_run(FOS_OPEN_INSTANT);
+        fprintf(stderr, "instant result %d\n", fos_instant_result);
+        if (fos_instant_result != INSTANT_SAVED) return 2;
+        fos_ui_run(FOS_OPEN_LAST);
+    }
+    else
+#endif
     fos_ui_run(open);
     if (frame_dirty) dump();
     fprintf(stderr, "%d frames, %d ms\n", frame_no, now_ms);

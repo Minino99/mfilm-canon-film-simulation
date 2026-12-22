@@ -853,6 +853,14 @@ void fos_ui_run(int open)
     cv_on_screen = 0;
     fos_port_palette();
 
+#ifdef FOS_INSTANT
+    if (open == FOS_OPEN_INSTANT || open == FOS_OPEN_LAST)
+    {
+        fos_instant_run(open == FOS_OPEN_LAST);
+        ui_free();
+        return;
+    }
+#endif
     boot_then_leave = open == FOS_OPEN_BOOT_LV;
     if (open == FOS_OPEN_BOOT || open == FOS_OPEN_BOOT_LV)
         screen = SCR_BOOT, enter_t = ENTER_LEN;

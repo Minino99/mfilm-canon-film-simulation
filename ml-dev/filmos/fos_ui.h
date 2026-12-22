@@ -31,6 +31,11 @@ extern struct fos_roll ui_roll;
 
 /* film mode (System > Film mode): Realistic rewinds a roll before it can be developed, like a film
  * camera; Basic just finishes it (the same in the roll's log), with no rewind to explain */
+#ifdef FOS_INSTANT
+#define ui_instant() (fos_port_get(FS_MODE) == 2)
+#else
+#define ui_instant() 0
+#endif
 #define ui_realistic() (fos_port_get(FS_MODE) == 1)
 
 /* set when something else drew over the canvas (the shutter, a screen

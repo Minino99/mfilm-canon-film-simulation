@@ -16,6 +16,12 @@ FILMOS_FW = $(lastword $(subst ., ,$(FILMOS_PLATFORM)))
 MODULE_CFLAGS += -I$(TOP_DIR)/platform/$(FILMOS_PLATFORM) -I$(TOP_DIR)/platform/$(FILMOS_PLATFORM)/include \
     -DCONFIG_$(FILMOS_MODEL)=1 -DCONFIG_$(FILMOS_MODEL)_$(FILMOS_FW)=1 -DCONFIG_FW_VERSION=$(FILMOS_FW)
 
+ifeq ($(FILMOS_PLATFORM),7D.203)
+ifneq ($(filter fos_dark.o,$(FILMOS_OBJS)),)
+MODULE_CFLAGS += -DFOS_INSTANT
+endif
+endif
+
 include $(TOP_DIR)/modules/Makefile
 .DEFAULT_GOAL := $(BUILD_DIR)/module_complete
 

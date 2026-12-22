@@ -639,12 +639,12 @@ void shelf_leave()
 
 static int roll_in_progress()
 {
-    return ui_roll.loaded && ui_roll.shot < ui_roll.exposures;
+    return !ui_instant() && ui_roll.loaded && ui_roll.shot < ui_roll.exposures;
 }
 
 static void start_loading()
 {
-    loading = 1;
+    loading = !ui_instant();
     load_t = 0;
     asking = 0;
     bake();
@@ -657,6 +657,7 @@ static void start_loading()
             now |= (old & 0xFF) << (8 * n++);
     fos_port_set(FS_RECENT, (int) now);
     fos_port_action(FA_LOAD, list[target], exp_sel);
+    if (ui_instant()) ui_leave();
     fos_port_roll(&ui_roll);
 }
 
@@ -933,6 +934,7 @@ void shelf_key(int k)
             next_shelf(k == FK_DOWN || k == FK_DIAL_R ? 1 : -1);
             break;
         case FK_INFO:
+            if (ui_instant()) break;
             exp_prev = exp_sel;
             exp_sel = (exp_sel + (k == FK_UP ? FOS_NEXP - 1 : 1)) % FOS_NEXP;
             exp_roll.x = 0; exp_roll.v = 0;
@@ -1208,7 +1210,12 @@ static void draw_static(int alpha)
                         { "SET", roll_in_progress() ? (ui_realistic() ? T("Rewind & load") : T("Finish & load")) : T("Load") },
                         { fos_star_hold ? "_v" : FOS_KEY_TRASH, T("Star") }, { "MENU", T("Back") } };
     if (has_samples) h[5] = (struct hint) { "PLAY", T("Sample") };
-    if (alpha >= OPAQUE) ui_hints(h, 6);
+    if (ui_instant())
+    {
+        h[2] = (struct hint) { "SET", "Apply" };
+        h[3] = h[4]; h[4] = h[5];
+    }
+    if (alpha >= OPAQUE) ui_hints(h, ui_instant() ? 5 : 6);
     /* the shelves, this one lit; the starred films' and the last loaded only once there are some */
     const struct fos_font *tf = &fos_font_xs;
     int tw = -30, recent = fos_port_get(FS_RECENT) != 0;
@@ -1236,6 +1243,7 @@ static void draw_static(int alpha)
     }
     for (int i = 0; i < 3; i++)
     {
+        if (ui_instant() && i == 2) break;
         int exp = i == 2;
         fos_rrect(cv, chip_x[i], CHIPS_Y, chip_w[i], CHIP_H, CHIP_H / 2, exp ? FC(RAMP_GRAY, 24) : FC(RAMP_GRAY, 17), alpha);
         fos_rrect_line(cv, chip_x[i], CHIPS_Y, chip_w[i], CHIP_H, CHIP_H / 2, 1, exp ? C_ACCENT2 : FC(RAMP_GRAY, 46), alpha);
@@ -1396,6 +1404,7 @@ static void draw_info()
         fos_text(cv, &fos_font_mdb, chip_vx[1], CHIPS_Y + 19, f->process, C_TEXT, alpha, 0);
     }
 
+    if (ui_instant()) return;
     /* exposures: the number rolls up or down when it changes */
     struct fos_canvas save = *cv;
     fos_clip(cv, chip_vx[2] - 4, CHIPS_Y + 3, chip_x[2] + chip_w[2] - 8, CHIPS_Y + CHIP_H - 3);

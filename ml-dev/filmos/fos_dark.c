@@ -14,6 +14,126 @@
 #include "fos_dev.h"
 #include <string.h>
 
+#ifdef FOS_INSTANT
+/* One job per Canon file, independent of the roll logs. Only the disposable
+ * last preview is reused. JPEGs go into a separate tree, never Canon's. */
+struct fos_instant_job fos_instant_job;
+volatile int fos_instant_result;
+
+static void instant_status(const char *msg, int percent)
+{
+    char line[96];
+    memset(cv->px, C_BG, FOS_W * FOS_H);
+    fos_text_c(cv, &fos_font_sm, 360, 165, "INSTANT", C_ACCENT, OPAQUE, 48);
+    fos_text_cfit(cv, &fos_font_lg, 360, 228, msg, C_TEXT, OPAQUE, 0, 680);
+    if (percent >= 0)
+    {
+        snprintf(line, sizeof(line), "JPEG   %d%%", percent);
+        fos_text_c(cv, &fos_font_sm, 360, 280, line, C_TEXT2, OPAQUE, 0);
+        fos_rrect(cv, 160, 306, 400, 6, 3, C_PANEL_HI, OPAQUE);
+        if (percent >= 2) fos_rrect(cv, 160, 306, 4 * percent, 6, 3, C_ACCENT, OPAQUE);
+    }
+    fos_port_present(cv->px, FOS_W, 0, FOS_H);
+}
+
+static void instant_wait(int ms)
+{
+    for (int i = 0; i < ms && !fos_port_abort(); i += 40)
+    {
+        int key = fos_port_key();
+        if (key == FK_MENU || key == FK_SET || key == FK_PLAY) break;
+        fos_port_sleep(40);
+    }
+}
+
+static int instant_output(char *out, int len, const struct fos_instant_job *j)
+{
+    char dir[96];
+    snprintf(dir, sizeof(dir), "%sDCIM/INSTANT", fos_port_card());
+    if (fos_port_mkdir(dir) < 0) return 0;
+    snprintf(dir, sizeof(dir), "%sDCIM/INSTANT/%03d", fos_port_card(), j->folder);
+    if (fos_port_mkdir(dir) < 0) return 0;
+    for (int i = 0; i < 100; i++)
+    {
+        int n = snprintf(out, len, "%s/F%02d_%04d.JPG", dir, i, j->file);
+        if (n < 0 || n >= len) return 0;
+        if (fos_port_size(out) < 0) return 1;
+    }
+    return 0;
+}
+
+void fos_instant_run(int replay)
+{
+    char path[128], jpeg[128], cache[96];
+    struct fos_instant_job *j = &fos_instant_job;
+    snprintf(path, sizeof(path), "%sML/SETTINGS/LAST.FOS", fos_port_card());
+    if (!replay)
+    {
+        if (fos_port_abort()) return;
+        if (fos_port_size(j->raw) <= 0 || !instant_output(jpeg, sizeof(jpeg), j))
+        {
+            fos_instant_result = INSTANT_ERROR;
+            instant_status("Check RAW file and card", -1);
+            instant_wait(2400);
+            return;
+        }
+        fos_port_action(FA_BUSY, 1, 0);
+        fos_lab_cache_dir(cache, sizeof(cache));
+        fos_dev_cache(cache);
+        instant_status(fos_films[j->film].name, 0);
+        struct fos_dev *d = fos_dev_start(j->raw, path, j->film, 1, j->when, j->aperture);
+        int p = -1;
+        if (d)
+        {
+            fos_dev_jpeg(d, jpeg);
+            if (j->size > FOS_SIZE_S) fos_dev_big(d, j->size, 0);
+            if (j->stamp) fos_dev_stamp(d, 1);
+            p = 0;
+            while (p >= 0 && p < 1000 && !fos_port_abort())
+            {
+                p = fos_dev_step(d, 120);
+                if (p < 0) { const char *why = fos_dev_error(d); if (why) fos_port_log(why); }
+                else if (p < 1000)
+                {
+                    instant_status(fos_films[j->film].name, p / 10);
+                    fos_port_sleep(10);
+                }
+            }
+            fos_dev_free(d);
+        }
+        fos_dev_release();
+        fos_port_action(FA_BUSY, 0, 0);
+        if (p != 1000 || !fos_jpeg_whole(jpeg))
+        {
+            /* Only remove this job's new, incomplete file. Never touch the input. */
+            if (fos_port_size(jpeg) >= 0 && !fos_jpeg_whole(jpeg)) fos_port_remove(jpeg);
+            if (p >= 0 && p < 1000) return; /* interrupted, retry when idle */
+            fos_instant_result = INSTANT_ERROR;
+            instant_status("No film JPEG. Check RAW and card", -1);
+            instant_wait(2400);
+            return;
+        }
+        fos_instant_result = INSTANT_SAVED;
+        fos_port_log(jpeg);
+    }
+    if (fos_port_abort()) return;
+    struct fos_print photo;
+    if (fos_print_load(path, &photo))
+    {
+        fos_port_photo((const uint8_t (*)[3]) photo.pal, FOS_PRINT_COLOURS, 256);
+        fos_port_present(photo.px, FOS_W, 0, FOS_H);
+        instant_wait(replay ? 15000 : 2000);
+        fos_print_free(&photo);
+        fos_port_palette();
+    }
+    else
+    {
+        instant_status(replay ? "No Instant preview yet" : "JPEG saved", -1);
+        instant_wait(1500);
+    }
+}
+#endif
+
 #define MAX_ROLLS 48
 
 /* The darkroom's lists live in memory taken while the film OS is up, not
