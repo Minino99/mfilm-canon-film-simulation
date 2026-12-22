@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")"
-make -B out/sim CC="gcc -DFOS_INSTANT"
+make -B out/sim CC="gcc -DFOS_INSTANT -DFOS_SIM_ZOOM_TEST"
 gcc -O2 -Wall -Werror lcd7dtest.c -o out/lcd7dtest
 out/lcd7dtest
 card=$(mktemp -d)
@@ -14,8 +14,13 @@ cp ../../films/sample/SAMPLE.CR2 "$raw"
 echo '60000 end' > "$card/test"
 echo 'Canon JPEG' > "${raw%.CR2}.JPG"
 run() { FOS_INSTANT_RAW="$raw" out/sim "$card/test" -; }
-FOS_SIZE=0 run
-FOS_SIZE=1 FOS_PRESET=1 run
+for size in 0 1; do
+    FOS_SIZE=$size FOS_PRESET=$size FOS_REFERENCE=1 run
+    FOS_SIZE=$size FOS_PRESET=$size run 2>"$card/early.log" || { cat "$card/early.log"; exit 1; }
+    grep 'Instant preview ready' "$card/early.log"
+    cmp "$card/ref.JPG" "$card/DCIM/INSTANT/100/F0${size}_0001.JPG"
+    cmp "$card/ref.FOS" "$card/ML/INSTANT/100/F0${size}_0001.FOS"
+done
 cmp "$raw" ../../films/sample/SAMPLE.CR2
 grep -qx 'Canon JPEG' "${raw%.CR2}.JPG"
 pre="$card/ML/INSTANT/100"
@@ -43,9 +48,12 @@ python ../../tools/instant_previews.py "$card" | grep 'Created 1, kept 2, errors
 python ../../tools/instant_previews.py "$card" | grep 'Created 0, kept 3, errors 0'
 sha256sum -c "$card/check"
 cp "$pre/F00_0001.FOS" "$pre/F00_0003.FOS"
-printf '300 left\n600 wl\n900 dl\n1200 right\n1500 info\n1700 set\n1900 set\n2100 menu\n2400 end\n' > "$card/test"
+printf '300 left\n600 wl\n900 wl\n1200 right\n1500 info\n1700 set\n1900 set\n2100 menu\n2400 end\n' > "$card/test"
 FOS_GALLERY=1 out/sim "$card/test" - 2>"$card/gallery.log" || { cat "$card/gallery.log"; exit 1; }
 sed -n 's|.*ML/INSTANT/||p' "$card/gallery.log" | diff -u <(printf '%s\n' 101/F00_0002.FOS 100/F01_0001.FOS 100/F00_0001.FOS 101/F00_0002.FOS 100/F00_0001.FOS) -
+printf '300 zin\n600 dr\n900 right\n1200 up\n1500 zout\n1800 set\n2100 dl\n2400 menu\n2600 end\n' > "$card/test"
+FOS_GALLERY=1 out/sim "$card/test" - 2>"$card/zoom.log"
+sed -n 's|.*ms] zoom ||p' "$card/zoom.log" | diff -u <(printf '%s\n' '1 360 240' '2 360 240' '4 360 240' '4 390 240' '4 390 220' '2 390 220' '1 360 240' '1 360 240') -
 printf 'noroll\nopen shelf\n800 set\n4000 end\n' > "$card/test"
 for mode in 0 1 2; do FOS_MODE=$mode out/sim "$card/test" -; done
 cat > "$card/test" <<'SCENE'

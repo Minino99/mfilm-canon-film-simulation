@@ -159,6 +159,10 @@ struct fos_dev *fos_dev_start(const char *cr2, const char *print, int film, int 
 /* work for about budget_ms; returns progress 0..1000, 1000 when the print
  * is written, or < 0 when the frame can't be developed */
 int fos_dev_step(struct fos_dev *d, int budget_ms);
+#ifdef FOS_INSTANT
+/* Yield once before encoding. The pixels are borrowed until fos_dev_free. */
+void fos_dev_preview(struct fos_dev *d, struct fos_print *view);
+#endif
 /* the finished frame, small, RGB: for the contact sheet and the animation */
 const uint8_t *fos_dev_thumb(const struct fos_dev *d);
 const char *fos_dev_error(const struct fos_dev *d);

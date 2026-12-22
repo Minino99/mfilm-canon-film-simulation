@@ -332,7 +332,7 @@ static int key_of(const char *s)
     static const struct { const char *n; int k; } names[] = {
         { "left", FK_LEFT }, { "right", FK_RIGHT }, { "up", FK_UP }, { "down", FK_DOWN },
         { "wl", FK_WHEEL_L }, { "wr", FK_WHEEL_R }, { "dl", FK_DIAL_L }, { "dr", FK_DIAL_R }, { "set", FK_SET }, { "menu", FK_MENU },
-        { "info", FK_INFO }, { "play", FK_PLAY }, { "home", FK_HOME },
+        { "zin", FK_ZOOM_IN }, { "zout", FK_ZOOM_OUT }, { "info", FK_INFO }, { "play", FK_PLAY }, { "home", FK_HOME },
     };
     for (unsigned i = 0; i < sizeof(names) / sizeof(names[0]); i++)
         if (!strcmp(s, names[i].n)) return names[i].k;
@@ -435,6 +435,22 @@ int main(int argc, char **argv)
         j->size = fos_port_get(FS_SIZE);
         strcpy(j->when, "2026-12-22 12:00");
         strcpy(j->aperture, "2.8");
+        if (getenv("FOS_REFERENCE"))
+        {
+            /* Same developer without the Instant preview hook. */
+            char print[160], jpeg[160];
+            snprintf(print, sizeof(print), "%sref.FOS", fos_port_card());
+            snprintf(jpeg, sizeof(jpeg), "%sref.JPG", fos_port_card());
+            struct fos_dev *d = fos_dev_start(j->raw, print, j->film, 1, j->when, j->aperture);
+            if (!d) return 2;
+            fos_dev_jpeg(d, jpeg);
+            if (j->size > FOS_SIZE_S) fos_dev_big(d, j->size, 0);
+            int p = 0;
+            while (p >= 0 && p < 1000) p = fos_dev_step(d, 120);
+            fos_dev_free(d);
+            fos_dev_release();
+            return p == 1000 ? 0 : 2;
+        }
         fos_ui_run(FOS_OPEN_INSTANT);
         fprintf(stderr, "instant result %d\n", fos_instant_result);
         if (fos_instant_result != INSTANT_SAVED) return 2;

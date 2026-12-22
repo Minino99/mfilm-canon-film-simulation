@@ -19,6 +19,7 @@
 struct fos_instant_job fos_instant_job;
 volatile int fos_instant_result;
 int fos_fill_preview;
+volatile int fos_gallery_active;
 
 static void instant_status(const char *msg, int percent)
 {
@@ -116,6 +117,28 @@ static void gallery_paths(uint32_t id, char *print, char *jpg)
     snprintf(jpg, 128, "%sDCIM/INSTANT/%03d/F%02d_%04d.JPG", fos_port_card(), folder, copy, file);
 }
 
+/* The preview is already indexed. Replicate pixels without a second framebuffer
+ * or extra writes per shot. Keep the edges reachable even on the cropped LCD. */
+static void gallery_draw(const uint8_t *src, int z, int *cx, int *cy, int fill)
+{
+    if (!z) { memcpy(cv->px, src, FOS_W * FOS_H); return; }
+    int w = FOS_W >> z, h = FOS_H >> z, pad = fill ? (40 >> z) : 0;
+    *cx = fos_clamp(*cx, w / 2 - pad, FOS_W - w / 2 + pad);
+    *cy = fos_clamp(*cy, h / 2, FOS_H - h / 2);
+    int x0 = *cx - w / 2, y0 = *cy - h / 2;
+    for (int y = 0; y < FOS_H; y++)
+    {
+        uint8_t *dst = cv->px + y * FOS_W;
+        if (y & ((1 << z) - 1)) memcpy(dst, dst - FOS_W, FOS_W);
+        else
+        {
+            const uint8_t *row = src + (y0 + (y >> z)) * FOS_W;
+            for (int x = 0; x < FOS_W; x++)
+                dst[x] = row[fos_clamp(x0 + (x >> z), 0, FOS_W - 1)];
+        }
+    }
+}
+
 static void instant_gallery(void)
 {
     struct gallery_index g = {0};
@@ -153,20 +176,25 @@ static void instant_gallery(void)
         fos_port_log(path);
         fos_port_photo((const uint8_t (*)[3]) photo.pal, FOS_PRINT_COLOURS, 256);
         unsigned idle = fos_port_ms();
-        int redraw = 1, move = 0;
+        int redraw = 1, move = 0, z = 0, cx = FOS_W / 2, cy = FOS_H / 2;
+        fos_gallery_active = 1;
         while (!fos_port_abort() && (unsigned)fos_port_ms() - idle < 60000)
         {
             if (redraw)
             {
                 fos_fill_preview = fill;
-                memcpy(cv->px, photo.px, FOS_W * FOS_H);
+                gallery_draw(photo.px, z, &cx, &cy, fill);
+#ifdef FOS_SIM_ZOOM_TEST
+                snprintf(label, sizeof(label), "zoom %d %d %d", 1 << z, cx, cy);
+                fos_port_log(label);
+#endif
                 if (info)
                 {
                     memset(cv->px + (FOS_H - 36) * FOS_W, PX_PANEL, 36 * FOS_W);
                     snprintf(label, sizeof(label), "%d / %d", pos + 1, g.count);
                     ui_photo_text(&fos_font_sm, 60, 463, label, 1, 0);
                     ui_photo_text(&fos_font_sm, 360, 463, legacy ? "Last preview" : strrchr(jpeg, '/') + 1, 0, 1);
-                    ui_photo_text(&fos_font_sm, 660, 463, fill ? "SET Fit" : "SET Fill", 0, 2);
+                    ui_photo_text(&fos_font_sm, 660, 463, z == 2 ? "4x  SET Reset" : z ? "2x  SET Reset" : fill ? "SET Fit" : "SET Fill", 0, 2);
                 }
                 ui_instant_present();
                 redraw = 0;
@@ -175,12 +203,32 @@ static void instant_gallery(void)
             if (key == FK_NONE) { fos_port_sleep(40); continue; }
             idle = fos_port_ms();
             if (key == FK_MENU || key == FK_PLAY || key == FK_HOME) break;
-            if (key == FK_SET) { fill = !fill; redraw = 1; }
+            if (key == FK_ZOOM_IN || key == FK_DIAL_R || key == FK_ZOOM_OUT || key == FK_DIAL_L)
+            {
+                z = fos_clamp(z + ((key == FK_ZOOM_IN || key == FK_DIAL_R) ? 1 : -1), 0, 2);
+                if (!z) { cx = FOS_W / 2; cy = FOS_H / 2; }
+                redraw = 1;
+                continue;
+            }
+            if (key == FK_SET)
+            {
+                if (z) { z = 0; cx = FOS_W / 2; cy = FOS_H / 2; }
+                else fill = !fill;
+                redraw = 1;
+            }
+            if (z && (key == FK_LEFT || key == FK_RIGHT || key == FK_UP || key == FK_DOWN))
+            {
+                cx += ((key == FK_RIGHT) - (key == FK_LEFT)) * (120 >> z);
+                cy += ((key == FK_DOWN) - (key == FK_UP)) * (80 >> z);
+                redraw = 1;
+                continue;
+            }
             if (key == FK_INFO) { info = !info; redraw = 1; }
-            if (key == FK_LEFT || key == FK_WHEEL_L || key == FK_DIAL_L) move = -1;
-            if (key == FK_RIGHT || key == FK_WHEEL_R || key == FK_DIAL_R) move = 1;
+            if (key == FK_LEFT || key == FK_WHEEL_L) move = -1;
+            if (key == FK_RIGHT || key == FK_WHEEL_R) move = 1;
             if (move) break;
         }
+        fos_gallery_active = 0;
         fos_fill_preview = 0;
         fos_print_free(&photo);
         if (!move) break;
@@ -234,9 +282,11 @@ void fos_instant_run(int replay)
         fos_dev_cache(cache);
         instant_status(fos_films[j->film].name, 0);
         struct fos_dev *d = fos_dev_start(j->raw, path, j->film, 1, j->when, j->aperture);
-        int p = -1;
+        int p = -1, shown = 0, last = 0;
+        struct fos_print view;
         if (d)
         {
+            fos_dev_preview(d, &view);
             fos_dev_jpeg(d, jpeg);
             if (j->size > FOS_SIZE_S) fos_dev_big(d, j->size, 0);
             if (j->stamp) fos_dev_stamp(d, 1);
@@ -247,16 +297,34 @@ void fos_instant_run(int replay)
                 if (p < 0) { const char *why = fos_dev_error(d); if (why) fos_port_log(why); }
                 else if (p < 1000)
                 {
-                    instant_status(fos_films[j->film].name, p / 10);
+                    if (!shown && view.px)
+                    {
+                        shown = 1;
+                        fos_port_photo((const uint8_t (*)[3]) view.pal, FOS_PRINT_COLOURS, 256);
+                        memcpy(cv->px, view.px, FOS_W * FOS_H);
+                        fos_fill_preview = 1;
+                        memset(cv->px + (FOS_H - 36) * FOS_W, PX_PANEL, 36 * FOS_W);
+                        ui_photo_text(&fos_font_sm, 360, 463, "Saving JPEG...", 0, 1);
+                        ui_instant_present();
+                        fos_port_log("Instant preview ready");
+                    }
+                    else if (!shown && p / 10 >= last + 2)
+                    {
+                        last = p / 10;
+                        instant_status(fos_films[j->film].name, last);
+                    }
                     fos_port_sleep(10);
                 }
             }
+            if (shown) memcpy(cv->px, view.px, FOS_W * FOS_H);
             fos_dev_free(d);
         }
         fos_dev_release();
         fos_port_action(FA_BUSY, 0, 0);
         if (p != 1000 || !fos_jpeg_whole(jpeg))
         {
+            fos_fill_preview = 0;
+            if (shown) fos_port_palette();
             /* Only remove this job's new, incomplete file. Never touch the input. */
             if (fos_port_size(jpeg) >= 0 && !fos_jpeg_whole(jpeg)) fos_port_remove(jpeg);
             if (p >= 0 && p < 1000) return; /* interrupted, retry when idle */
@@ -267,24 +335,13 @@ void fos_instant_run(int replay)
         }
         fos_instant_result = INSTANT_SAVED;
         fos_port_log(jpeg);
-    }
-    if (fos_port_abort()) return;
-    struct fos_print photo;
-    if (fos_print_load(path, &photo))
-    {
-        fos_port_photo((const uint8_t (*)[3]) photo.pal, FOS_PRINT_COLOURS, 256);
-        memcpy(cv->px, photo.px, FOS_W * FOS_H);
-        fos_fill_preview = 1;
-        ui_instant_present();
-        instant_wait(2000);
+        if (shown && !fos_port_abort())
+        {
+            ui_instant_present();
+            instant_wait(1200);
+        }
         fos_fill_preview = 0;
-        fos_print_free(&photo);
-        fos_port_palette();
-    }
-    else
-    {
-        instant_status("JPEG saved", -1);
-        instant_wait(1500);
+        if (shown) fos_port_palette();
     }
 }
 #endif

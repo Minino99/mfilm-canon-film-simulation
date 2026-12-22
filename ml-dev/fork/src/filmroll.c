@@ -657,7 +657,7 @@ static void instant_capture(int folder, int file)
     snprintf(j->raw, sizeof(j->raw), "%sDCIM/%03d%s/%s%04d.CR2",
         fos_port_card(), folder, get_dcim_dir_suffix(), get_file_prefix(), file);
     job_count++;
-    instant_due = (unsigned)get_ms_clock() + 1200;
+    instant_due = (unsigned)get_ms_clock() + 300;
 }
 #endif
 
@@ -2472,6 +2472,15 @@ static void hud_step()
 static int ui_key(struct event *event, int key)
 {
     int dir = 0;
+#if defined(FOS_INSTANT) && defined(BGMT_PRESS_ZOOM_IN) && defined(BGMT_PRESS_ZOOM_OUT)
+    extern volatile int fos_gallery_active;
+    if (fos_gallery_active)
+    {
+        if (event->param == BGMT_PRESS_ZOOM_IN)  { keyq_push(FK_ZOOM_IN); return 0; }
+        if (event->param == BGMT_PRESS_ZOOM_OUT) { keyq_push(FK_ZOOM_OUT); return 0; }
+        if (event->param == BGMT_UNPRESS_ZOOM_IN || event->param == BGMT_UNPRESS_ZOOM_OUT) return 0;
+    }
+#endif
     switch (key)
     {
         case MODULE_KEY_PRESS_HALFSHUTTER:
@@ -2798,14 +2807,16 @@ static void instant_step(void)
             job_count--;
             retries = 0;
         }
-        instant_due = now + 800;
+        instant_due = now + (fos_instant_result == INSTANT_RETRY ? 800 : 200);
         return;
     }
     if ((int)(now - instant_due) < 0 || !shooting_screen() ||
         get_halfshutter_pressed() || !job_state_ready_to_take_pic()) return;
 
     struct fos_instant_job *j = &pending[first_job];
-    if (fos_port_size(j->raw) <= 0)
+    static int last_size;
+    int bytes = fos_port_size(j->raw);
+    if (bytes <= 0)
     {
         /* Adobe RGB uses _MG_ rather than IMG_. Allow Canon time to finish. */
         char *base = strrchr(j->raw, '/');
@@ -2814,12 +2825,21 @@ static void instant_step(void)
             base[1] = '_';
             if (fos_port_size(j->raw) <= 0) base[1] = 'I';
         }
-        if (fos_port_size(j->raw) <= 0 && retries++ < 10)
+        bytes = fos_port_size(j->raw);
+        if (bytes <= 0 && retries++ < 10)
         {
             instant_due = now + 500;
             return;
         }
     }
+    /* Canon may still be extending the RAW when the UI becomes available. */
+    if (bytes > 0 && bytes != last_size)
+    {
+        last_size = bytes;
+        instant_due = now + 150;
+        return;
+    }
+    last_size = 0;
     fos_instant_job = *j;
     fos_instant_result = INSTANT_RETRY;
     instant_running = 1;

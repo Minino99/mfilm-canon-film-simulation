@@ -17,7 +17,9 @@ In **Print size** scegli Small per la prima prova. MENU torna a Home.
 Apri **Choose preset**, scegli la pellicola con le ghiere e premi SET.
 
 Scatta e rilascia il pulsante. Quando la fotocamera è libera, M-Film sviluppa il
-CR2 e mostra il risultato per circa due secondi. I JPEG sono in DCIM/INSTANT/100 (il numero segue
+CR2 e mostra l'anteprima dalla memoria prima della codifica JPEG. Attendi che
+sparisca **Saving JPEG...** e si spenga il LED della scheda prima di spegnere.
+L'anteprima resta visibile per circa 1,2 secondi dopo il salvataggio. I JPEG sono in DCIM/INSTANT/100 (il numero segue
 la cartella Canon). F00_0001.JPG corrisponde allo scatto 0001. Se il nome è già
 presente il prefisso diventa F01, F02 e così via. I file Canon restano separati.
 
@@ -42,12 +44,15 @@ a piena risoluzione e disattiva la revisione immagini Canon.
 ## Galleria Instant
 
 Premi PLAY da Home o dalla schermata di scatto. La galleria si apre sul numero
-più alto, in ordine di cartella, scatto e copia. Scorri con una delle due ghiere
-o sposta il joystick a sinistra o destra. INFO mostra e nasconde nome
+più alto, in ordine di cartella, scatto e copia. Scorri con la ghiera posteriore
+o sposta il joystick a sinistra o destra a 1×. I tasti lente +/− e la ghiera
+superiore regolano lo zoom digitale (1×, 2×, 4×) sull'anteprima 720×480,
+anche per gli scatti precedenti. A 2× e 4× usa il joystick per spostarti
+e SET per tornare a 1×. Per vedere i bordi nascondi la barra con INFO. INFO mostra e nasconde nome
 e contatore. PLAY o MENU chiude la galleria, che si chiude anche dopo 60 secondi
 di inattività. Ogni nuova anteprima occupa circa 367 KiB in ML/INSTANT.
 Sul display interno le anteprime Instant riempiono il pannello 4:3 ritagliando
-circa il 5,6% per lato. SET alterna la vista piena e quella integrale con bande.
+circa il 5,6% per lato. A 1× SET alterna la vista piena e quella integrale con bande.
 Il menu estende lo sfondo ai bordi. I JPEG e i CR2 restano interi.
 
 ### Recuperare le anteprime della versione precedente

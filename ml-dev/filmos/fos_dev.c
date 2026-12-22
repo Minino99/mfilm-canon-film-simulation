@@ -339,6 +339,9 @@ struct box { int lo[3], hi[3]; long count; };
 
 struct fos_dev
 {
+#ifdef FOS_INSTANT
+    struct fos_print *preview;
+#endif
     char cr2[128], print[128], when[20], fstop[8];
     char jpeg[160];                     /* the full-colour frame as a JPEG too, or "" */
     int film, frame;
@@ -2079,6 +2082,14 @@ struct fos_dev *fos_dev_start(const char *cr2, const char *print, int film, int 
     return d;
 }
 
+#ifdef FOS_INSTANT
+void fos_dev_preview(struct fos_dev *d, struct fos_print *view)
+{
+    d->preview = view;
+    view->px = 0;
+}
+#endif
+
 void fos_dev_jpeg(struct fos_dev *d, const char *path)
 {
     if (d) snprintf(d->jpeg, sizeof(d->jpeg), "%s", path ? path : "");
@@ -3674,6 +3685,9 @@ static int dev_step(struct fos_dev *d, int budget_ms)
                     /* the bigger print comes after the palette, which its zoom file is in; it is the JPEG then */
                     if (!d->big) { fos_port_free(d->glow); d->glow = 0; }
                     d->stage = d->big ? ST_QUANT : d->jpeg[0] ? ST_JPEG : ST_QUANT;
+#ifdef FOS_INSTANT
+                    if (d->preview) d->stage = ST_QUANT;
+#endif
                 }
                 break;
             case ST_JPEG:
@@ -3690,6 +3704,9 @@ static int dev_step(struct fos_dev *d, int budget_ms)
                     fos_port_log(msg);
                 }
                 d->stage = ST_QUANT;
+#ifdef FOS_INSTANT
+                if (d->preview) d->stage = ST_WRITE;
+#endif
                 break;
             }
             case ST_QUANT:
@@ -3700,7 +3717,20 @@ static int dev_step(struct fos_dev *d, int budget_ms)
             case ST_DITHER:
                 dither_rows(d, d->row, d->row + 8);
                 d->row += 8;
-                if (d->row >= H) d->stage = d->big ? ST_BIG : ST_WRITE, d->row = -1;
+                if (d->row < H) break;
+                d->stage = d->big ? ST_BIG : ST_WRITE;
+                d->row = -1;
+#ifdef FOS_INSTANT
+                if (d->preview)
+                {
+                    /* Quantization does not modify RGB. Use the same RGB and JPEG
+                     * settings as before, but let the UI draw before card I/O. */
+                    memcpy(d->preview->pal, d->pal, sizeof(d->preview->pal));
+                    d->preview->px = d->idx;
+                    if (!d->big && d->jpeg[0]) d->stage = ST_JPEG;
+                    return progress(d);
+                }
+#endif
                 break;
             case ST_BIG:
                 if (d->row < 0) { big_begin(d); d->row = 0; break; }
