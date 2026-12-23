@@ -71,6 +71,7 @@ FOS_MODE=2 out/sim "$card/test" - 2>"$card/log"
 grep '^mode=' "$card/log" | diff -u <(printf 'mode=%s roll=7/24\n' 3 2 3 2) -
 printf 'roll 1 7 24\nopen home\n800 set\n1500 menu\n2200 end\n' > "$card/test"
 FOS_MODE=3 out/sim "$card/test" -
+set -x
 # Enqueue, stop mid-decode, add another job, then restart in PLAY.
 echo '60000 end' > "$card/test"
 FOS_STOP=1 FOS_FILE=3 run
@@ -84,7 +85,10 @@ FOS_GALLERY=1 out/sim "$card/test" - 2>"$card/resume.log"
 test "$(grep -c 'Custom live preview' "$card/resume.log")" = 2
 test "$(grep -c 'Custom colour ready' "$card/resume.log")" = 2
 test "$(grep -c 'Custom saved' "$card/resume.log")" = 2
-test -s "$card/DCIM/INSTANT/100/F00_0003.JPG"
+# F00_0003.FOS already exists from the orphan test. Leave it intact.
+cmp "$pre/F00_0001.FOS" "$pre/F00_0003.FOS"
+test -s "$card/DCIM/INSTANT/100/F01_0003.JPG"
+test -s "$pre/F01_0003.FOS"
 test -s "$card/DCIM/INSTANT/100/F00_0004.JPG"
 test -z "$(find "$card/ML/BGQUEUE" -name '*.JOB')"
 FOS_SILENT=1 FOS_FILE=5 run
