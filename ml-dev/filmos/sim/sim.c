@@ -438,7 +438,9 @@ int main(int argc, char **argv)
         if (getenv("FOS_REFERENCE"))
         {
             /* Same developer without the Instant preview hook. */
-            char print[160], jpeg[160];
+            char print[160], jpeg[160], cache[96];
+            fos_lab_cache_dir(cache, sizeof(cache));
+            fos_dev_cache(cache);
             snprintf(print, sizeof(print), "%sref.FOS", fos_port_card());
             snprintf(jpeg, sizeof(jpeg), "%sref.JPG", fos_port_card());
             struct fos_dev *d = fos_dev_start(j->raw, print, j->film, 1, j->when, j->aperture);
