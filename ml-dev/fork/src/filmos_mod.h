@@ -102,7 +102,11 @@ static unsigned int filmos_init()
 {
     config_from_core();
     filmroll_init();
+#ifdef FOS_INSTANT
+    task_create("film_main", 0x1e, 0x4000, filmroll_task, 0);
+#else
     task_create("film_main", 0x1e, 0x2000, filmroll_task, 0);
+#endif
     return 0;
 }
 

@@ -16,8 +16,6 @@
 
 #ifdef FOS_INSTANT
 /* One JPEG and one indexed preview per Instant capture, independent of rolls. */
-struct fos_instant_job fos_instant_job;
-volatile int fos_instant_result;
 int fos_fill_preview;
 volatile int fos_gallery_active;
 
@@ -25,7 +23,7 @@ static void instant_status(const char *msg, int percent)
 {
     char line[96];
     memset(cv->px, fos_ix(C_BG), FOS_W * FOS_H);
-    fos_text_c(cv, &fos_font_sm, 360, 165, "INSTANT", C_ACCENT, OPAQUE, 48);
+    fos_text_c(cv, &fos_font_sm, 360, 165, "CUSTOM", C_ACCENT, OPAQUE, 48);
     fos_text_cfit(cv, &fos_font_lg, 360, 228, msg, C_TEXT, OPAQUE, 0, 680);
     if (percent >= 0)
     {
@@ -200,7 +198,12 @@ static void instant_gallery(void)
                 redraw = 0;
             }
             int key = fos_port_key();
-            if (key == FK_NONE) { fos_port_sleep(40); continue; }
+            if (key == FK_NONE)
+            {
+                if (fos_bg_count()) { fos_bg_tick(); fos_port_sleep(10); }
+                else fos_port_sleep(40);
+                continue;
+            }
             idle = fos_port_ms();
             if (key == FK_MENU || key == FK_PLAY || key == FK_HOME) break;
             if (key == FK_ZOOM_IN || key == FK_DIAL_R || key == FK_ZOOM_OUT || key == FK_DIAL_L)
@@ -239,7 +242,7 @@ static void instant_gallery(void)
     fos_port_palette();
     if ((!g.count || g.failed) && !fos_port_abort())
     {
-        instant_status(g.failed ? "Not enough memory" : "No Instant previews yet", -1);
+        instant_status(g.failed ? "Not enough memory" : "No Custom previews yet", -1);
         instant_wait(1600);
     }
 }
@@ -258,92 +261,12 @@ static int instant_output(char *out, char *print, const struct fos_instant_job *
     for (int i = 0; i < 100; i++)
     {
         gallery_paths((j->folder * 10000 + j->file) * 100 + i, print, out);
-        if (fos_port_size(out) < 0 && fos_port_size(print) < 0) return 1;
+        if (fos_port_size(out) < 0 && fos_port_size(print) < 0) return (j->folder * 10000 + j->file) * 100 + i;
     }
     return 0;
 }
 
-void fos_instant_run(int replay)
-{
-    char path[128], jpeg[128], cache[96];
-    struct fos_instant_job *j = &fos_instant_job;
-    if (replay) { instant_gallery(); return; }
-    {
-        if (fos_port_abort()) return;
-        if (fos_port_size(j->raw) <= 0 || !instant_output(jpeg, path, j))
-        {
-            fos_instant_result = INSTANT_ERROR;
-            instant_status("Check RAW file and card", -1);
-            instant_wait(2400);
-            return;
-        }
-        fos_port_action(FA_BUSY, 1, 0);
-        fos_lab_cache_dir(cache, sizeof(cache));
-        fos_dev_cache(cache);
-        instant_status(fos_films[j->film].name, 0);
-        struct fos_dev *d = fos_dev_start(j->raw, path, j->film, 1, j->when, j->aperture);
-        int p = -1, shown = 0, last = 0;
-        struct fos_print view;
-        if (d)
-        {
-            fos_dev_early_preview(d, &view);
-            fos_dev_jpeg(d, jpeg);
-            if (j->size > FOS_SIZE_S) fos_dev_big(d, j->size, 0);
-            if (j->stamp) fos_dev_stamp(d, 1);
-            p = 0;
-            while (p >= 0 && p < 1000 && !fos_port_abort())
-            {
-                p = fos_dev_step(d, 120);
-                if (p < 0) { const char *why = fos_dev_error(d); if (why) fos_port_log(why); }
-                else if (p < 1000)
-                {
-                    if (!shown && view.px)
-                    {
-                        shown = 1;
-                        fos_port_photo((const uint8_t (*)[3]) view.pal, FOS_PRINT_COLOURS, 256);
-                        memcpy(cv->px, view.px, FOS_W * FOS_H);
-                        fos_fill_preview = 1;
-                        memset(cv->px + (FOS_H - 36) * FOS_W, PX_PANEL, 36 * FOS_W);
-                        ui_photo_text(&fos_font_sm, 360, 463, "Saving JPEG...", 0, 1);
-                        ui_instant_present();
-                        fos_port_log("Instant preview ready");
-                    }
-                    else if (!shown && p / 10 >= last + 2)
-                    {
-                        last = p / 10;
-                        instant_status(fos_films[j->film].name, last);
-                    }
-                    fos_port_sleep(10);
-                }
-            }
-            if (shown) memcpy(cv->px, view.px, FOS_W * FOS_H);
-            fos_dev_free(d);
-        }
-        fos_dev_release();
-        fos_port_action(FA_BUSY, 0, 0);
-        if (p != 1000 || !fos_jpeg_whole(jpeg))
-        {
-            fos_fill_preview = 0;
-            if (shown) fos_port_palette();
-            /* Only remove this job's new, incomplete file. Never touch the input. */
-            if (fos_port_size(jpeg) >= 0 && !fos_jpeg_whole(jpeg)) fos_port_remove(jpeg);
-            if (p >= 0 && p < 1000) return; /* interrupted, retry when idle */
-            fos_instant_result = INSTANT_ERROR;
-            instant_status("No film JPEG. Check RAW and card", -1);
-            instant_wait(2400);
-            return;
-        }
-        fos_instant_result = INSTANT_SAVED;
-        fos_port_log(jpeg);
-        if (shown && !fos_port_abort())
-        {
-            ui_instant_present();
-            instant_wait(1200);
-        }
-        fos_fill_preview = 0;
-        if (shown) fos_port_palette();
-    }
-}
+#include "fos_bg.h"
 #endif
 
 #define MAX_ROLLS 48

@@ -327,6 +327,13 @@ static int labels_painted;
 static int coarse_frames;
 void fos_port_stat(const struct fos_stat *s) { labels_painted += s->labels; coarse_frames += s->coarse; }
 
+#ifdef FOS_INSTANT
+int fos_bg_publish(const char *src, const char *dst)
+{
+    return fos_port_size(dst) < 0 && rename(src, dst) == 0;
+}
+#endif
+
 static int key_of(const char *s)
 {
     static const struct { const char *n; int k; } names[] = {
@@ -428,9 +435,9 @@ int main(int argc, char **argv)
     if (getenv("FOS_GALLERY")) fos_ui_run(FOS_OPEN_LAST);
     else if (getenv("FOS_INSTANT_RAW"))
     {
-        struct fos_instant_job *j = &fos_instant_job;
+        struct fos_instant_job shot = {0}, *j = &shot;
         snprintf(j->raw, sizeof(j->raw), "%s", getenv("FOS_INSTANT_RAW"));
-        j->folder = 100; j->file = 1;
+        j->folder = 100; j->file = getenv("FOS_FILE") ? atoi(getenv("FOS_FILE")) : 1;
         j->film = getenv("FOS_PRESET") ? atoi(getenv("FOS_PRESET")) : 0;
         j->size = fos_port_get(FS_SIZE);
         strcpy(j->when, "2026-12-22 12:00");
@@ -453,10 +460,23 @@ int main(int argc, char **argv)
             fos_dev_release();
             return p == 1000 ? 0 : 2;
         }
-        fos_ui_run(FOS_OPEN_INSTANT);
-        fprintf(stderr, "instant result %d\n", fos_instant_result);
-        if (fos_instant_result != INSTANT_SAVED) return 2;
+        if (!fos_bg_enqueue(j)) return 3;
+        if (getenv("FOS_STOP"))
+        {
+            for (int k = 0; k < 40; k++) { fos_bg_tick(); fos_port_sleep(10); }
+            return fos_bg_count() ? 0 : 4;
+        }
+        if (getenv("FOS_SILENT"))
+        {
+            while (fos_bg_count() && !fos_port_abort())
+            {
+                if (fos_bg_tick() < 0) return 2;
+                fos_port_sleep(10);
+            }
+            return fos_bg_count() || frame_no ? 5 : 0;
+        }
         fos_ui_run(FOS_OPEN_LAST);
+        if (fos_bg_count() || fos_port_size(j->raw) <= 0) return 2;
     }
     else
 #endif

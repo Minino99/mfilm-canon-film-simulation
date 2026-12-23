@@ -634,19 +634,14 @@ static void record_frame(int file_number)
 #ifdef FOS_INSTANT
 /* Only film_main mutates this FIFO. The UI gets a snapshot, including the
  * preset at capture, so selecting another stock never retints queued shots. */
-#define INSTANT_CAP 12
-static struct fos_instant_job pending[INSTANT_CAP];
-static int first_job, job_count, instant_running, instant_folder, retries;
+static volatile int bg_busy;
+static int instant_folder;
 static unsigned instant_due;
 
 static void instant_capture(int folder, int file)
 {
-    if (!saves_raw() || job_count == INSTANT_CAP)
-    {
-        NotifyBox(3500, "%s", saves_raw() ? "Instant queue full. RAW only" : "Instant needs full RAW");
-        return;
-    }
-    struct fos_instant_job *j = &pending[(first_job + job_count) % INSTANT_CAP];
+    if (!saves_raw()) { NotifyBox(3500, "Custom needs full RAW"); return; }
+    struct fos_instant_job shot = {0}, *j = &shot;
     j->folder = folder;
     j->file = file;
     j->film = COERCE(film_sel, 0, fos_nfilms - 1);
@@ -656,7 +651,7 @@ static void instant_capture(int folder, int file)
     fos_format_fstop(j->aperture, sizeof(j->aperture), current_fstop());
     snprintf(j->raw, sizeof(j->raw), "%sDCIM/%03d%s/%s%04d.CR2",
         fos_port_card(), folder, get_dcim_dir_suffix(), get_file_prefix(), file);
-    job_count++;
+    if (!fos_bg_enqueue(j)) NotifyBox(3500, "Custom queue full or card error. RAW only");
     instant_due = (unsigned)get_ms_clock() + 300;
 }
 #endif
@@ -906,6 +901,9 @@ static struct fos_stat stat_all;
 
 static void ui_task(int open)
 {
+#ifdef FOS_INSTANT
+    while (bg_busy) msleep(10);
+#endif
     keyq_in = keyq_out = 0;
     ui_abort = 0;
     ui_after = 0;
@@ -919,6 +917,9 @@ static void ui_task(int open)
     int ran = get_ms_clock() - t0, on = DISPLAY_IS_ON, gui = CURRENT_GUI_MODE;
     const char *why = ui_left_for ? ui_left_for : "by itself";
 
+#ifdef FOS_INSTANT
+    if (ui_abort || (ui_after & AFTER_CANON_MENU)) fos_bg_pause();
+#endif
     film_ui_close();
     ui_running = 0;
     hud_dirty = 1;
@@ -1846,12 +1847,13 @@ void fos_port_set(int s, int value)
 {
     int *v = setting_var(s);
 #ifdef FOS_INSTANT
-    if (s == FS_MODE && (value >= 2 || INSTANT_ACTIVE || CANON_ACTIVE) && value != film_mode)
+    if (s == FS_MODE && value != film_mode)
     {
         /* Freeze the roll counter, including across a restart. */
         last_file_number = get_shooting_card()->file_number;
         instant_folder = get_shooting_card()->folder_number;
-        if (value == 2 || (value < 2 && roll_loaded)) ui_after |= AFTER_APPLY;
+        if (value == 3) fos_bg_pause();
+        if (value == 2) ui_after |= AFTER_APPLY;
         else ui_after &= ~AFTER_APPLY;
     }
 #endif
@@ -2667,6 +2669,9 @@ void filmroll_menu_requested()
 
 static void filmroll_init()
 {
+#ifdef FOS_INSTANT
+    if (film_mode != 3) film_mode = 2;
+#endif
     if (roll_loaded)
         update_log_path();
     fos_ui_init();
@@ -2793,57 +2798,25 @@ static void af_method_log()
  * nothing touches Canon's GUI state before it exists: start screen first,
  * then frame logging and the HUD. */
 #ifdef FOS_INSTANT
+int fos_bg_publish(const char *src, const char *dst)
+{
+    if (fos_port_size(dst) >= 0) return 0;
+    return FIO_RenameFile(src, dst) == 0;
+}
+
 static void instant_step(void)
 {
-    if (!job_count || ui_running || ml_shutdown_requested) return;
-    unsigned now = get_ms_clock();
-    if (instant_running)
+    if (ui_running || ml_shutdown_requested || !INSTANT_ACTIVE) return;
+    /* tmp_malloc may borrow Canon shooting memory. Release it before
+     * returning to Canon menus, movies or a new exposure. Keep the job. */
+    if (get_halfshutter_pressed() || !job_state_ready_to_take_pic() ||
+        film_movie_mode() || !shooting_screen())
     {
-        instant_running = 0;
-        if (fos_instant_result != INSTANT_RETRY)
-        {
-            dbg("Instant: %s result %d", pending[first_job].raw, fos_instant_result);
-            first_job = (first_job + 1) % INSTANT_CAP;
-            job_count--;
-            retries = 0;
-        }
-        instant_due = now + (fos_instant_result == INSTANT_RETRY ? 800 : 200);
+        if (fos_bg_count()) fos_bg_pause();
         return;
     }
-    if ((int)(now - instant_due) < 0 || !shooting_screen() ||
-        get_halfshutter_pressed() || !job_state_ready_to_take_pic()) return;
-
-    struct fos_instant_job *j = &pending[first_job];
-    static int last_size;
-    int bytes = fos_port_size(j->raw);
-    if (bytes <= 0)
-    {
-        /* Adobe RGB uses _MG_ rather than IMG_. Allow Canon time to finish. */
-        char *base = strrchr(j->raw, '/');
-        if (base && base[1] == 'I')
-        {
-            base[1] = '_';
-            if (fos_port_size(j->raw) <= 0) base[1] = 'I';
-        }
-        bytes = fos_port_size(j->raw);
-        if (bytes <= 0 && retries++ < 10)
-        {
-            instant_due = now + 500;
-            return;
-        }
-    }
-    /* Canon may still be extending the RAW when the UI becomes available. */
-    if (bytes > 0 && bytes != last_size)
-    {
-        last_size = bytes;
-        instant_due = now + 150;
-        return;
-    }
-    last_size = 0;
-    fos_instant_job = *j;
-    fos_instant_result = INSTANT_RETRY;
-    instant_running = 1;
-    open_ui(FOS_OPEN_INSTANT);
+    if ((int)((unsigned)get_ms_clock() - instant_due) < 0) return;
+    if (fos_bg_tick() < 0) NotifyBox(3500, "Custom paused job. Check RAW and card");
 }
 #endif
 
@@ -2874,9 +2847,16 @@ static void filmroll_task()
         /* Canon owns capture and playback. The trash key still opens settings.
          * Resume queued developments only after leaving Canon mode. */
         if (CANON_ACTIVE) { msleep(50); continue; }
-        poll_frames();
 #ifdef FOS_INSTANT
-        instant_step();
+        bg_busy = 1;
+        if (!ui_running && !ml_shutdown_requested)
+        {
+            poll_frames();
+            instant_step();
+        }
+        bg_busy = 0;
+#else
+        poll_frames();
 #endif
 
         /* the roll has just been finished: once the camera is quiet, ask
@@ -2912,7 +2892,11 @@ static void filmroll_task()
                 roll_number, roll_loaded, frames_shot, roll_exposures, last_file_number);
             last_alive = now;
         }
+#ifdef FOS_INSTANT
+        msleep(!ui_running && INSTANT_ACTIVE && fos_bg_count() ? 10 : 50);
+#else
         msleep(50);
+#endif
     }
 }
 

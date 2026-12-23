@@ -64,7 +64,7 @@ static void film_card()
     }
     if (ui_instant())
     {
-        fos_text_c(cv, &fos_font_xs, cx, CARD_Y + 26, "INSTANT", C_ACCENT, OPAQUE, 48);
+        fos_text_c(cv, &fos_font_xs, cx, CARD_Y + 26, "CUSTOM", C_ACCENT, OPAQUE, 48);
         fos_text_cfit(cv, &fos_font_lg, cx, CARD_Y + 266, fos_films[ui_roll.film].name, C_TEXT, OPAQUE, 0, CARD_W - 16);
         fos_text_c(cv, &fos_font_sm, cx, CARD_Y + 300, "RAW + Film JPEG", C_TEXT2, OPAQUE, 0);
         return;
@@ -214,7 +214,7 @@ void home_key(int k)
             if (ui_canon()) { ui_leave(); return; }
             if (ui_instant())
             {
-                fos_instant_run(1);
+                fos_bg_gallery();
                 home_enter(0);
                 ui_damage_all();
                 return;
@@ -296,7 +296,7 @@ static void home_row(int i, int selected)
             title = T("Settings");
             snprintf(sub, sizeof(sub), T("%s viewfinder " T_DOT " %s prints " T_DOT " %s"),
                      T(hud_names[fos_port_get(FS_HUD) ? fos_clamp(fos_port_get(FS_HUD_STYLE), 0, FOS_HUD_STYLES - 1) : FOS_HUD_STYLES]),
-                     size_letters[fos_clamp(fos_port_get(FS_SIZE), 0, FOS_SIZES - 1)], ui_canon() ? "Canon" : ui_instant() ? "Instant" : ui_realistic() ? T("Realistic") : T("Basic"));
+                     size_letters[fos_clamp(fos_port_get(FS_SIZE), 0, FOS_SIZES - 1)], ui_canon() ? "Canon" : ui_instant() ? "Custom" : ui_realistic() ? T("Realistic") : T("Basic"));
             break;
     }
     int x = LIST_X + 20;
@@ -394,7 +394,11 @@ static const char *const apkey_choices[] = { N_("Dial in Av"), N_("Up / Down"), 
 /* i18n: mdb */
 static const char *const start_choices[] = { N_("Off"), N_("When no film"), N_("Always") };
 /* i18n: mdb */
-static const char *const mode_choices[] = { N_("Basic"), N_("Realistic"), "Instant", "Canon" };
+#ifdef FOS_INSTANT
+static const char *const mode_choices[] = { "Custom", "Canon" };
+#else
+static const char *const mode_choices[] = { N_("Basic"), N_("Realistic") };
+#endif
 /* i18n: mdb */
 static const char *const iso_choices[] = { N_("Free"), N_("Locked") };
 /* i18n: mdb */
@@ -409,7 +413,11 @@ static const struct item settings_items[] =
     { N_("Exposure simulation"), IT_TOGGLE, FS_EXPSIM, 0, 0, N_("On: LiveView shows the exposure you'll get. Off: bright, to focus a manual lens.") },
     { N_("Print size"), IT_CHOICE, FS_SIZE, size_choices, FOS_SIZES, N_("How big the darkroom develops. Bigger prints zoom in further and take longer.") },
     { N_("Date stamp"), IT_TOGGLE, FS_STAMP, 0, 0, N_("The day it was shot in the corner of each print, like a compact's data back.") },
-    { N_("Film mode"), IT_CHOICE, FS_MODE, mode_choices, FOS_MODE_COUNT, FOS_MODE_COUNT == 4 ? "Canon pauses M-Film. Instant develops each RAW. Basic and Realistic use rolls." : N_("Basic: a finished roll goes straight to the darkroom. Realistic: rewind it first.") },
+#ifdef FOS_INSTANT
+    { "Mode", IT_CHOICE, FS_MODE, mode_choices, 2, "Custom develops each RAW in the background. Canon pauses the queue." },
+#else
+    { N_("Film mode"), IT_CHOICE, FS_MODE, mode_choices, 2, N_("Basic: a finished roll goes straight to the darkroom. Realistic: rewind it first.") },
+#endif
     { N_("Film ISO"), IT_CHOICE, FS_ISO_LOCK, iso_choices, 2, N_("Locked: the ISO stays at the film's while a roll is in. Free: turn it as you like.") },
     { N_("Flash"), IT_TOGGLE, FS_FLASH, 0, 0, N_("On: a flash that is raised, or on the hot shoe, fires. Off: it never does.") },
     { N_("Manual lens"), IT_PAGE, PAGE_LENS, 0, 0, N_("The aperture of an adapted lens, which the camera can't read.") },
@@ -476,6 +484,9 @@ static struct spring page_hl, page_scroll, knob[P_KNOBS];
 /* a row's value: the port's, or the viewfinder's two settings as one */
 static int pg_get(int setting)
 {
+#ifdef FOS_INSTANT
+    if (setting == FS_MODE) return ui_canon();
+#endif
     if (setting == VS_FINDER)
         return fos_port_get(FS_HUD) ? fos_clamp(fos_port_get(FS_HUD_STYLE), 0, FOS_HUD_STYLES - 1) : FOS_HUD_STYLES;
     return fos_port_get(setting);
@@ -485,6 +496,9 @@ static int lang_changed;        /* the language was set: the page is drawn anew 
 
 static void pg_set(int setting, int v)
 {
+#ifdef FOS_INSTANT
+    if (setting == FS_MODE) { fos_port_set(setting, v ? 3 : 2); return; }
+#endif
     if (setting == FS_LANG) lang_changed = 1;
     if (setting == VS_FINDER)
     {
@@ -515,6 +529,9 @@ static void pages_fit()
         {
             if ((src[i].kind == IT_CHOICE || src[i].kind == IT_TOGGLE) && src[i].setting < VS_FINDER
                 && fos_port_get(src[i].setting) < 0) continue;
+#ifdef FOS_INSTANT
+            if (src[i].setting == FS_WIND || src[i].setting == FS_PLAYLOCK) continue;
+#endif
             fitted[n++] = src[i];
         }
         pages[p].items = fitted + first;
@@ -891,9 +908,9 @@ static void preview_mode()
     if (ui_instant())
     {
         ui_icon(ICON_PRINTS, cx, PV_Y + 60, C_ACCENT, OPAQUE);
-        fos_text_c(cv, &fos_font_lg, cx, PV_Y + 116, "Instant", C_TEXT, OPAQUE, 0);
-        fos_text_cfit(cv, &fos_font_sm, cx, PV_Y + 146, "Auto JPEG after each RAW", C_TEXT2, OPAQUE, 0, PV_W - 16);
-        fos_text_cfit(cv, &fos_font_sm, cx, PV_Y + 168, "No roll limit", C_TEXT2, OPAQUE, 0, PV_W - 16);
+        fos_text_c(cv, &fos_font_lg, cx, PV_Y + 116, "Custom", C_TEXT, OPAQUE, 0);
+        fos_text_cfit(cv, &fos_font_sm, cx, PV_Y + 146, "Background JPEG", C_TEXT2, OPAQUE, 0, PV_W - 16);
+        fos_text_cfit(cv, &fos_font_sm, cx, PV_Y + 168, "PLAY for progress", C_TEXT2, OPAQUE, 0, PV_W - 16);
         preview_caption(T("FILM MODE"));
         return;
     }

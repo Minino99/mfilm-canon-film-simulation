@@ -251,7 +251,7 @@ void ui_status_bar(const char *title)
     {
         int left = ui_roll.exposures - ui_roll.shot;
         if (ui_instant())
-            snprintf(buf, sizeof(buf), "%s  INSTANT", fos_films[ui_roll.film].name);
+            snprintf(buf, sizeof(buf), "%s  CUSTOM", fos_films[ui_roll.film].name);
         else if (left > 0)
             snprintf(buf, sizeof(buf), "%s  %d/%d", fos_films[ui_roll.film].name, ui_roll.shot, ui_roll.exposures);
         else
@@ -864,9 +864,9 @@ void fos_ui_run(int open)
     fos_port_palette();
 
 #ifdef FOS_INSTANT
-    if (open == FOS_OPEN_INSTANT || open == FOS_OPEN_LAST)
+    if (open == FOS_OPEN_LAST)
     {
-        fos_instant_run(open == FOS_OPEN_LAST);
+        fos_bg_gallery();
         ui_free();
         return;
     }

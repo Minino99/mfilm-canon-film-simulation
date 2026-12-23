@@ -39,7 +39,7 @@ jobs:
           test -z "$(find . -iname '*.fir' -print -quit)"
       - name: Test Instant development on a sample CR2
         run: |
-          arm-none-eabi-nm "$HOME/ml/magiclantern_simplified/modules/filmos/build/filmos.mo" | grep fos_instant_run
+          arm-none-eabi-nm "$HOME/ml/magiclantern_simplified/modules/filmos/build/filmos.mo" | grep fos_bg_tick
           bash ml-dev/filmos/sim/instanttest.sh
       - name: Package experimental card files
         run: |
@@ -52,7 +52,7 @@ jobs:
           cp ml-dev/films/spektra/SPEKTRAFILM_LICENSE.txt "$d/"
           cp ml-dev/films/spektra/CHANGELOG.txt "$d/SPEKTRAFILM_CHANGELOG.txt"
           echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/$GITHUB_SHA" > "$d/SOURCE.txt"
-          z="mfilm-7d-203-$(cat VERSION)-instant-zoom_BETA.zip"
+          z="mfilm-7d-203-$(cat VERSION)-custom-background_BETA.zip"
           (cd "$d" && zip -qr "$GITHUB_WORKSPACE/$z" .)
           unzip -tq "$z"
           sha256sum "$z" > "$z.sha256"
